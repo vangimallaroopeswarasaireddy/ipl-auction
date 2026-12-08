@@ -205,7 +205,7 @@ const PrivacyPolicy = () => {
               <h2 className="text-xl font-semibold text-white mb-4">8. Your choices</h2>
               <div className="space-y-4 text-[#E5E5E5] text-base leading-relaxed">
                 <p>
-                  You have the right to request the deletion of your account and associated data. If you wish to have your data removed from our systems, please contact us. You can also revoke IPL Auction&apos;s access to your Google account via your Google Account permissions dashboard.
+                  You can permanently delete your IPL Auction account and associated personal profile data directly from the Danger Zone inside your <Link to="/profile" className="text-blue-400 hover:text-blue-300 transition-colors underline">Manager Profile</Link>, or by submitting a deletion request via our <Link to="/support" className="text-blue-400 hover:text-blue-300 transition-colors underline">Support page</Link>. You can also revoke IPL Auction&apos;s access to your Google account via your Google Account permissions dashboard.
                 </p>
                 <p>
                   To manage personalized advertising preferences or opt out of interest-based ads served by Google and its advertising partners, visit <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:text-blue-300 transition-colors underline">Google Ads Settings</a>.

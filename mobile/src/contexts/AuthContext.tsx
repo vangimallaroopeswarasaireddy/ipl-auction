@@ -39,6 +39,7 @@ interface AuthContextValue {
   setFavoriteTeam: (teamId: string) => Promise<void>;
   setNotificationsEnabled: (enabled: boolean) => Promise<string>;
   logout: () => Promise<void>;
+  deleteAccount: (payload?: { password?: string; confirm?: string }) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
@@ -69,6 +70,9 @@ const AuthContext = createContext<AuthContextValue>({
   setFavoriteTeam: async () => {},
   setNotificationsEnabled: async () => 'idle',
   logout: async () => {},
+  deleteAccount: async () => {
+    throw new Error('AuthProvider not mounted');
+  },
 });
 
 export function formatMobileAuthError(err: any): string {
@@ -357,6 +361,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
+  const deleteAccount = async (payload: { password?: string; confirm?: string } = {}) => {
+    await apiFetch('/api/users/me', {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
+    });
+    await AsyncStorage.multiRemove([FAVORITE_TEAM_KEY, NOTIF_PREF_KEY]).catch(() => {});
+    await clearAuthSession();
+    setUser(null);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -377,6 +391,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setFavoriteTeam,
         setNotificationsEnabled,
         logout,
+        deleteAccount,
       }}
     >
       {children}

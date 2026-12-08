@@ -201,11 +201,12 @@ const AdminPanel = () => {
   const [feedbacks, setFeedbacks] = useState([]);
   const [firestoreAuctionsCount, setFirestoreAuctionsCount] = useState(0);
 
-  // Supabase Data
+  // Postgres Directory & Analytics Data
   const [supabaseAuctions, setSupabaseAuctions] = useState([]);
   const [supabaseTotalAuctionsCount, setSupabaseTotalAuctionsCount] = useState(0);
   const [supabaseActiveCount, setSupabaseActiveCount] = useState(0);
   const [supabaseCompletedCount, setSupabaseCompletedCount] = useState(0);
+  const [adminOverview, setAdminOverview] = useState(null);
 
   // Filters & Tabs
   const { tab } = useParams();
@@ -265,6 +266,7 @@ const AdminPanel = () => {
         setSupabaseTotalAuctionsCount(cached.supabaseTotalAuctionsCount || 0);
         setSupabaseActiveCount(cached.supabaseActiveCount || 0);
         setSupabaseCompletedCount(cached.supabaseCompletedCount || 0);
+        setAdminOverview(cached.adminOverview || null);
         setLastUpdated(new Date(cached.timestamp));
         setIsFromCache(true);
         setLoading(false);
@@ -278,7 +280,7 @@ const AdminPanel = () => {
     setError(null);
 
     try {
-      const [fbRes, sbRes] = await Promise.all([
+      const [fbRes, sbRes, overviewRes] = await Promise.all([
         apiFetch('/api/admin/feedbacks').catch(() => ({ data: [] })),
         fetchAdminAuctions().catch(() => ({
           auctions: [],
@@ -286,6 +288,7 @@ const AdminPanel = () => {
           activeCount: 0,
           completedCount: 0,
         })),
+        apiFetch('/api/admin/overview').catch(() => null),
       ]);
 
       const normalizedFeedbacks = (fbRes?.data || []).map((f) => ({
@@ -303,6 +306,7 @@ const AdminPanel = () => {
       setSupabaseTotalAuctionsCount(sbRes.totalCount || 0);
       setSupabaseActiveCount(sbRes.activeCount || 0);
       setSupabaseCompletedCount(sbRes.completedCount || 0);
+      setAdminOverview(overviewRes || null);
 
       const now = new Date();
       setLastUpdated(now);
@@ -314,6 +318,7 @@ const AdminPanel = () => {
         supabaseTotalAuctionsCount: sbRes.totalCount || 0,
         supabaseActiveCount: sbRes.activeCount || 0,
         supabaseCompletedCount: sbRes.completedCount || 0,
+        adminOverview: overviewRes || null,
         timestamp: now.getTime(),
       });
     } catch (err) {
@@ -380,8 +385,9 @@ const AdminPanel = () => {
       totalSupabaseAuctions: supabaseTotalAuctionsCount || supabaseAuctions.length,
       activeSbAuctions: supabaseActiveCount,
       completedSbAuctions: supabaseCompletedCount,
+      overview: adminOverview,
     };
-  }, [feedbacks, firestoreAuctionsCount, supabaseAuctions.length, supabaseTotalAuctionsCount, supabaseActiveCount, supabaseCompletedCount]);
+  }, [feedbacks, firestoreAuctionsCount, supabaseAuctions.length, supabaseTotalAuctionsCount, supabaseActiveCount, supabaseCompletedCount, adminOverview]);
 
   // Filtered Feedbacks
   const filteredFeedbacks = useMemo(() => {
@@ -762,25 +768,25 @@ const AdminPanel = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
           <div className="bg-[#0c0d10] border border-white/10 rounded-2xl sm:rounded-[1.75rem] p-4 sm:p-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
             <span className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 block mb-2">
-              Firestore Rooms
+              Platform Users
             </span>
             <div className="font-pixel text-2xl sm:text-3xl text-white tracking-tight">
-              {loading ? <span className="animate-pulse text-gray-600">---</span> : stats.totalFirestoreAuctions}
+              {loading ? <span className="animate-pulse text-gray-600">---</span> : (stats.overview?.totalUsers ?? 0)}
             </div>
             <p className="text-[10px] sm:text-xs font-normal text-slate-400 mt-2">
-              Legacy Room Docs
+              {stats.overview?.activeUsers24h ?? 0} Active (24h) · {stats.overview?.totalParticipants ?? 0} Seats
             </p>
           </div>
 
           <div className="bg-[#0c0d10] border border-white/10 rounded-2xl sm:rounded-[1.75rem] p-4 sm:p-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
             <span className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 block mb-2">
-              Directory Auctions
+              Platform Auctions
             </span>
             <div className="font-pixel text-2xl sm:text-3xl text-white tracking-tight">
               {loading ? <span className="animate-pulse text-gray-600">---</span> : stats.totalSupabaseAuctions}
             </div>
             <p className="text-[10px] sm:text-xs font-normal text-slate-400 mt-2">
-              {stats.activeSbAuctions} Active · {stats.completedSbAuctions} Done
+              {stats.activeSbAuctions} Active · {stats.overview?.completedAuctions ?? stats.completedSbAuctions} Done
             </p>
           </div>
 
@@ -792,7 +798,7 @@ const AdminPanel = () => {
               {loading ? <span className="animate-pulse text-gray-600">---</span> : stats.totalFeedbacks}
             </div>
             <p className="text-[10px] sm:text-xs font-normal text-slate-400 mt-2">
-              Firestore Records
+              {stats.overview?.totalBids ?? 0} Recorded Bids
             </p>
           </div>
 

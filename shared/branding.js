@@ -23,7 +23,7 @@ export const DEVELOPER = {
   graduationYear: '2028',
   academicLine: 'B.Tech Computer Science and Engineering (Graduation Year: 2028) • Amrita Vishwa Vidyapeetham, Chennai',
   contactEmail: 'contact@iplauctionlive.com',
-  githubUrl: 'https://github.com/RoopeswaraSaiReddy/ipl-auction',
+  githubUrl: 'https://github.com/vangimallaroopeswarasaireddy/ipl-auction',
 };
 
 export const DOMAIN_ARCHITECTURE = {

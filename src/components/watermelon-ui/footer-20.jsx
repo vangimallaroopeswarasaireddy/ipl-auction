@@ -150,6 +150,14 @@ export default function Footer20() {
                     Manager Profile
                   </Link>
                 </li>
+                <li>
+                  <Link
+                    to="/support"
+                    className="text-[14px] text-gray-400 hover:text-white transition-colors"
+                  >
+                    Contact &amp; Support
+                  </Link>
+                </li>
                 {isAdmin && (
                   <li>
                     <Link

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   Bell,
   CheckCircle2,
   KeyRound,
@@ -9,6 +10,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sun,
+  Trash2,
   Trophy,
   User as UserIcon,
 } from 'lucide-react';
@@ -28,7 +30,7 @@ export default function ProfilePage() {
     true
   );
 
-  const { user, updateDisplayName, changePassword } = useAuth();
+  const { user, updateDisplayName, changePassword, deleteAccount } = useAuth();
   const { theme, setTheme } = useTheme();
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
@@ -53,6 +55,11 @@ export default function ProfilePage() {
   const [inspectedTeamId, setInspectedTeamId] = useState('MI');
   const [teamDetails, setTeamDetails] = useState(null);
   const [teamLoading, setTeamLoading] = useState(false);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteInput, setDeleteInput] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const loadAccountData = useCallback(async () => {
     if (!user?.uid) return;
@@ -524,6 +531,111 @@ export default function ProfilePage() {
                     </div>
                   )}
                 </div>
+              )}
+            </section>
+
+            {/* Danger Zone: Self-Service Account Deletion */}
+            <section
+              id="danger-zone"
+              className="lg:col-span-12 rounded-3xl bg-red-950/15 border border-red-500/30 p-6 space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-red-400">
+                    <AlertTriangle size={18} />
+                    <h2 className="text-sm font-black uppercase tracking-wider">
+                      Danger Zone — Delete Account
+                    </h2>
+                  </div>
+                  <p className="text-xs text-gray-300 max-w-2xl">
+                    Permanently remove your IPL Auction account, saved preferences, notification inbox, and active sessions. Anonymized room ledgers remain without your personal identity.
+                  </p>
+                </div>
+
+                {!deleteOpen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteOpen(true);
+                      setDeleteError('');
+                      setDeleteInput('');
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 font-black text-xs uppercase tracking-wider cursor-pointer shrink-0 transition-colors"
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete My Account</span>
+                  </button>
+                )}
+              </div>
+
+              {deleteOpen && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setDeleteError('');
+                    const isGuest = Boolean(user?.isAnonymous || user?.isGuest);
+                    if (isGuest) {
+                      if (deleteInput.trim().toUpperCase() !== 'DELETE') {
+                        setDeleteError('Type DELETE to permanently close your guest session.');
+                        return;
+                      }
+                    } else if (!deleteInput) {
+                      setDeleteError('Enter your current password to confirm account deletion.');
+                      return;
+                    }
+
+                    setDeleteBusy(true);
+                    try {
+                      await deleteAccount(
+                        isGuest ? { confirm: 'DELETE' } : { password: deleteInput }
+                      );
+                    } catch (err) {
+                      setDeleteError(formatAuthError(err) || 'Unable to delete account right now.');
+                    } finally {
+                      setDeleteBusy(false);
+                    }
+                  }}
+                  className="pt-3 border-t border-red-500/20 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center"
+                >
+                  <div className="sm:col-span-7">
+                    <input
+                      type={user?.isAnonymous || user?.isGuest ? 'text' : 'password'}
+                      value={deleteInput}
+                      onChange={(e) => setDeleteInput(e.target.value)}
+                      placeholder={
+                        user?.isAnonymous || user?.isGuest
+                          ? 'Type DELETE to confirm'
+                          : 'Enter your current password to confirm'
+                      }
+                      className="w-full rounded-xl bg-black/60 border border-red-500/35 px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-red-400"
+                    />
+                  </div>
+                  <div className="sm:col-span-5 flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={deleteBusy}
+                      onClick={() => {
+                        setDeleteOpen(false);
+                        setDeleteInput('');
+                        setDeleteError('');
+                      }}
+                      className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-gray-200 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={deleteBusy}
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      {deleteBusy && <Loader2 size={14} className="animate-spin" />}
+                      <span>Confirm Delete</span>
+                    </button>
+                  </div>
+                  {deleteError && (
+                    <p className="sm:col-span-12 text-xs font-semibold text-red-400">{deleteError}</p>
+                  )}
+                </form>
               )}
             </section>
           </div>

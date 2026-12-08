@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sun, Moon, LogOut, Users, BookOpen, Info, Home } from 'lucide-react';
+import { Sun, Moon, LogOut, Users, BookOpen, Info, Home, LifeBuoy } from 'lucide-react';
 import GithubStarButton from './GithubStarButton';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { to: '/players', label: 'Players', icon: Users },
   { to: '/guide', label: 'Rulebook', icon: BookOpen },
   { to: '/about', label: 'About', icon: Info },
+  { to: '/support', label: 'Support', icon: LifeBuoy },
 ];
 
 const Navbar = () => {

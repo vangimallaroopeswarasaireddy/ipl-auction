@@ -400,3 +400,114 @@ test('auction engine 14-scenario suite: concurrency, constraints, disconnect/rec
     await db.end();
   }
 });
+
+test('admin analytics overview and self-service account deletion', async () => {
+  const db = createMemDb();
+  const srv = await bootServerOnDb(db);
+  try {
+    await runMigrations(db, { logger: srv.logger });
+    await seedDatabase(db, { config: srv.config, logger: srv.logger });
+
+    const adminLogin = await srv.api('/api/auth/login', {
+      method: 'POST',
+      body: {
+        email: srv.config.adminEmail,
+        password: srv.config.adminPassword,
+        deviceInfo: 'test',
+      },
+    });
+    assert.equal(adminLogin.status, 200);
+
+    const overviewRes = await srv.api('/api/admin/overview', {
+      token: adminLogin.json.accessToken,
+    });
+    assert.equal(overviewRes.status, 200);
+    assert.equal(typeof overviewRes.json.completedAuctions, 'number');
+    assert.equal(typeof overviewRes.json.activeUsers24h, 'number');
+    assert.equal(typeof overviewRes.json.totalParticipants, 'number');
+    assert.ok(overviewRes.json.activeUsers24h >= 1);
+
+    const reg = await srv.api('/api/auth/register', {
+      method: 'POST',
+      body: {
+        email: 'delete-me@iplauctionlive.com',
+        password: 'DeleteMePass123!',
+        displayName: 'Delete Me User',
+        favoriteTeam: 'CSK',
+        platform: 'web',
+      },
+    });
+    assert.equal(reg.status, 201);
+    const userToken = reg.json.accessToken;
+
+    const fb = await srv.api('/api/feedback', {
+      method: 'POST',
+      token: userToken,
+      body: { category: 'bug', rating: 4, message: 'Sample feedback before deletion.' },
+    });
+    assert.equal(fb.status, 201);
+
+    const missingPw = await srv.api('/api/users/me', {
+      method: 'DELETE',
+      token: userToken,
+      body: {},
+    });
+    assert.equal(missingPw.status, 400);
+
+    const wrongPw = await srv.api('/api/users/me', {
+      method: 'DELETE',
+      token: userToken,
+      body: { password: 'WrongPassword123' },
+    });
+    assert.equal(wrongPw.status, 401);
+
+    const deleted = await srv.api('/api/users/me', {
+      method: 'DELETE',
+      token: userToken,
+      body: { password: 'DeleteMePass123!' },
+    });
+    assert.equal(deleted.status, 200);
+    assert.equal(deleted.json.deleted, true);
+
+    const relogin = await srv.api('/api/auth/login', {
+      method: 'POST',
+      body: {
+        email: 'delete-me@iplauctionlive.com',
+        password: 'DeleteMePass123!',
+      },
+    });
+    assert.equal(relogin.status, 401);
+
+    const fbRow = await db.query(
+      `SELECT user_id, user_name, email FROM feedbacks WHERE id = $1 LIMIT 1`,
+      [fb.json.id]
+    );
+    assert.equal(fbRow.rows[0].user_id, null);
+    assert.equal(fbRow.rows[0].user_name, 'Deleted User');
+    assert.equal(fbRow.rows[0].email, null);
+
+    const guestReg = await srv.api('/api/auth/guest', {
+      method: 'POST',
+      body: { displayName: 'Temp Guest', platform: 'android' },
+    });
+    assert.equal(guestReg.status, 201);
+
+    const guestFail = await srv.api('/api/users/me', {
+      method: 'DELETE',
+      token: guestReg.json.accessToken,
+      body: {},
+    });
+    assert.equal(guestFail.status, 400);
+
+    const guestDel = await srv.api('/api/users/me', {
+      method: 'DELETE',
+      token: guestReg.json.accessToken,
+      body: { confirm: 'DELETE' },
+    });
+    assert.equal(guestDel.status, 200);
+    assert.equal(guestDel.json.deleted, true);
+  } finally {
+    await srv.stopHttpOnly();
+    await db.end();
+  }
+});

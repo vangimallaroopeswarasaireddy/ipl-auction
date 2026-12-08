@@ -21,6 +21,7 @@ const TermsConditions = lazy(() => import('./pages/TermsConditions'))
 const PhotoCredits    = lazy(() => import('./pages/PhotoCredits'))
 const PlayersDirectory = lazy(() => import('./pages/PlayersDirectory'))
 const ProfilePage      = lazy(() => import('./pages/ProfilePage'))
+const SupportPage      = lazy(() => import('./pages/SupportPage'))
 const AdminPanel      = lazy(() => import('./pages/AdminPanel'))
 const NotFound        = lazy(() => import('./pages/NotFound'))
 
@@ -94,6 +95,9 @@ function App() {
                   } />
                   <Route path="/credits" element={
                     <Suspense fallback={<PageFallback />}><PhotoCredits /></Suspense>
+                  } />
+                  <Route path="/support" element={
+                    <Suspense fallback={<PageFallback />}><SupportPage /></Suspense>
                   } />
                   <Route path="/photo-credits" element={
                     <Suspense fallback={<PageFallback />}><PhotoCredits /></Suspense>

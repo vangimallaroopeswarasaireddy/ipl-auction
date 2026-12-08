@@ -25,18 +25,28 @@ export function createAdminRoutes({ db, auth }) {
   router.get(
     '/admin/overview',
     asyncHandler(async (_req, res) => {
-      const [usersCnt, aucCnt, activeCnt, bidsCnt, fbCnt] = await Promise.all([
-        db.query('SELECT COUNT(*)::int AS cnt FROM users'),
-        db.query('SELECT COUNT(*)::int AS cnt FROM auctions'),
-        db.query("SELECT COUNT(*)::int AS cnt FROM auctions WHERE status IN ('waiting', 'active', 'paused')"),
-        db.query('SELECT COUNT(*)::int AS cnt FROM bids'),
-        db.query('SELECT COUNT(*)::int AS cnt FROM feedbacks'),
-      ]);
+      const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const [usersCnt, activeUsersCnt, aucCnt, activeCnt, completedCnt, partCnt, bidsCnt, fbCnt] =
+        await Promise.all([
+          db.query('SELECT COUNT(*)::int AS cnt FROM users'),
+          db.query('SELECT COUNT(*)::int AS cnt FROM users WHERE last_login_at >= $1', [since24h]),
+          db.query('SELECT COUNT(*)::int AS cnt FROM auctions'),
+          db.query(
+            "SELECT COUNT(*)::int AS cnt FROM auctions WHERE status IN ('waiting', 'active', 'paused')"
+          ),
+          db.query("SELECT COUNT(*)::int AS cnt FROM auctions WHERE status = 'completed'"),
+          db.query('SELECT COUNT(*)::int AS cnt FROM auction_participants'),
+          db.query('SELECT COUNT(*)::int AS cnt FROM bids'),
+          db.query('SELECT COUNT(*)::int AS cnt FROM feedbacks'),
+        ]);
 
       res.json({
         totalUsers: usersCnt.rows[0]?.cnt || 0,
+        activeUsers24h: activeUsersCnt.rows[0]?.cnt || 0,
         totalAuctions: aucCnt.rows[0]?.cnt || 0,
         activeAuctions: activeCnt.rows[0]?.cnt || 0,
+        completedAuctions: completedCnt.rows[0]?.cnt || 0,
+        totalParticipants: partCnt.rows[0]?.cnt || 0,
         totalBids: bidsCnt.rows[0]?.cnt || 0,
         totalFeedbacks: fbCnt.rows[0]?.cnt || 0,
       });

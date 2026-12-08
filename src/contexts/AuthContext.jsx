@@ -215,6 +215,15 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const deleteAccount = async (payload = {}) => {
+    await apiFetch('/api/users/me', {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
+    });
+    clearAuthSession();
+    setUser(null);
+  };
+
   const value = {
     user,
     loading,
@@ -227,6 +236,7 @@ export const AuthProvider = ({ children }) => {
     forgotPassword,
     resetPassword,
     logout,
+    deleteAccount,
   };
 
   return (

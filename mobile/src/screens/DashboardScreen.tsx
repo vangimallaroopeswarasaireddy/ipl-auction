@@ -31,6 +31,7 @@ import { MOBILE_AUCTION_SERVERS } from '../services/firebase';
 import { fetchUserHistory, getPublicRooms, PublicRoomSummary } from '../services/directoryApi';
 import { listLocalSoloRoomsAsync, SavedSoloRoomSummary } from '../services/localStorageEngine';
 import { TeamCrestBadge } from '../components/TeamCrestBadge';
+import { OnboardingQuickGuide } from '../components/OnboardingQuickGuide';
 
 export function DashboardScreen({ navigation }: { navigation: any }) {
   const { colors, isDark, toggleTheme } = useAppTheme();
@@ -167,6 +168,8 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
             </TouchableOpacity>
           </View>
         </View>
+
+        <OnboardingQuickGuide />
 
         <View style={[styles.grid, isTablet && styles.gridTablet]}>
           {/* Create / Solo Card */}

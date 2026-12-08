@@ -236,5 +236,90 @@ export function createUserRoutes({ db, auth }) {
     })
   );
 
+  // Self-service permanent account deletion (GDPR / App Store / Play Store compliance)
+  router.delete(
+    '/users/me',
+    auth.authenticate,
+    async (req, res, next) => {
+      try {
+        const [{ withTransaction }, { verifyPassword }, { default: nodeCrypto }] =
+          await Promise.all([
+            import('../db/pool.js'),
+            import('../utils/crypto.js'),
+            import('node:crypto'),
+          ]);
+
+        const userRes = await db.query(
+          `SELECT id, password_hash, is_guest FROM users WHERE id = $1 LIMIT 1`,
+          [req.user.id]
+        );
+        const account = userRes.rows[0];
+        if (!account) {
+          return res.status(404).json({ error: 'User account not found.', code: 'NOT_FOUND' });
+        }
+
+        if (!account.is_guest && account.password_hash) {
+          const password = typeof req.body?.password === 'string' ? req.body.password : '';
+          if (!password) {
+            return res.status(400).json({
+              error: 'Current password is required to permanently delete your account.',
+              code: 'PASSWORD_REQUIRED',
+            });
+          }
+          const valid = await verifyPassword(password, account.password_hash);
+          if (!valid) {
+            return res.status(401).json({
+              error: 'Incorrect password. Account deletion cancelled.',
+              code: 'INVALID_PASSWORD',
+            });
+          }
+        } else if (req.body?.confirm !== 'DELETE') {
+          return res.status(400).json({
+            error: 'Send { "confirm": "DELETE" } to permanently delete this guest session.',
+            code: 'CONFIRMATION_REQUIRED',
+          });
+        }
+
+        await withTransaction(db, async (client) => {
+          await client.query(
+            `UPDATE feedbacks
+             SET user_id = NULL, user_name = 'Deleted User', email = NULL
+             WHERE user_id = $1`,
+            [account.id]
+          );
+          await client.query(
+            `UPDATE auction_participants SET user_id = NULL WHERE user_id = $1`,
+            [account.id]
+          );
+          await client.query(
+            `UPDATE audit_logs SET actor_user_id = NULL WHERE actor_user_id = $1`,
+            [account.id]
+          );
+          await client.query(`DELETE FROM password_reset_tokens WHERE user_id = $1`, [account.id]);
+          await client.query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [account.id]);
+          await client.query(`DELETE FROM push_tokens WHERE user_id = $1`, [account.id]);
+          await client.query(`DELETE FROM notifications WHERE user_id = $1`, [account.id]);
+          await client.query(`DELETE FROM user_roles WHERE user_id = $1`, [account.id]);
+          await client.query(`DELETE FROM user_profiles WHERE user_id = $1`, [account.id]);
+          await client.query(`DELETE FROM users WHERE id = $1`, [account.id]);
+
+          await client.query(
+            `INSERT INTO audit_logs (id, actor_user_id, action, target_type, target_id, metadata, ip_address)
+             VALUES ($1, NULL, 'account.delete', 'user', 'anonymized', $2::jsonb, $3)`,
+            [
+              `aud_${nodeCrypto.randomUUID()}`,
+              JSON.stringify({ accountType: account.is_guest ? 'guest' : 'registered' }),
+              req.ip || null,
+            ]
+          );
+        });
+
+        return res.json({ success: true, deleted: true });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
+
   return router;
 }

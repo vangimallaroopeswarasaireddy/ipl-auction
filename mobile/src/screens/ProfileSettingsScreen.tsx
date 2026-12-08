@@ -39,6 +39,7 @@ export function ProfileSettingsScreen() {
     setFavoriteTeam,
     setNotificationsEnabled,
     logout,
+    deleteAccount,
   } = useAuth();
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
@@ -55,6 +56,11 @@ export function ProfileSettingsScreen() {
 
   const [supportMessage, setSupportMessage] = useState('');
   const [supportStatus, setSupportStatus] = useState<string | null>(null);
+
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deleteInput, setDeleteInput] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
 
   const loadInbox = useCallback(async () => {
     if (!user || user.id.startsWith('local_guest_')) {
@@ -125,6 +131,30 @@ export function ProfileSettingsScreen() {
       setSupportStatus('Feedback recorded. Thank you!');
     } catch {
       setSupportStatus('Could not reach backend right now.');
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeleteErr(null);
+    if (user?.isAnonymous) {
+      if (deleteInput.trim().toUpperCase() !== 'DELETE') {
+        setDeleteErr('Type DELETE to permanently remove this guest session.');
+        return;
+      }
+    } else if (!deleteInput) {
+      setDeleteErr('Enter your account password to confirm permanent deletion.');
+      return;
+    }
+
+    setDeleteBusy(true);
+    try {
+      await deleteAccount(
+        user?.isAnonymous ? { confirm: 'DELETE' } : { password: deleteInput }
+      );
+    } catch (e: any) {
+      setDeleteErr(e?.message || 'Unable to delete account right now.');
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
@@ -363,6 +393,85 @@ export function ProfileSettingsScreen() {
               <Text style={styles.saveText}>Send Feedback</Text>
             </TouchableOpacity>
           </View>
+
+          {/* Danger Zone: Self-Service Account Deletion */}
+          {user && !user.id.startsWith('local_guest_') && (
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.card, borderColor: 'rgba(239,68,68,0.35)' },
+              ]}
+            >
+              <Text style={[styles.sectionKicker, { color: '#EF4444' }]}>
+                DANGER ZONE • ACCOUNT DELETION
+              </Text>
+              <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+                Permanently delete your account, profile preferences, tokens, and personal notification history. Anonymized room ledgers are preserved without your identity.
+              </Text>
+              {!deleteConfirmOpen ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    setDeleteConfirmOpen(true);
+                    setDeleteErr(null);
+                    setDeleteInput('');
+                  }}
+                  style={[styles.logoutBtn, { borderColor: 'rgba(239,68,68,0.45)' }]}
+                >
+                  <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                  <Text style={styles.logoutText}>Delete My Account</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={{ gap: 8 }}>
+                  <TextInput
+                    value={deleteInput}
+                    onChangeText={setDeleteInput}
+                    secureTextEntry={!user.isAnonymous}
+                    autoCapitalize={user.isAnonymous ? 'characters' : 'none'}
+                    placeholder={
+                      user.isAnonymous
+                        ? 'Type DELETE to confirm'
+                        : 'Enter your current password to confirm'
+                    }
+                    placeholderTextColor={colors.textMuted}
+                    style={[
+                      styles.input,
+                      {
+                        backgroundColor: colors.surfaceAlt,
+                        borderColor: 'rgba(239,68,68,0.45)',
+                        color: colors.text,
+                      },
+                    ]}
+                  />
+                  {deleteErr && <Text style={styles.errText}>{deleteErr}</Text>}
+                  <View style={styles.nameRow}>
+                    <TouchableOpacity
+                      disabled={deleteBusy}
+                      onPress={() => {
+                        setDeleteConfirmOpen(false);
+                        setDeleteInput('');
+                        setDeleteErr(null);
+                      }}
+                      style={[
+                        styles.saveBtn,
+                        { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, paddingVertical: 11 },
+                      ]}
+                    >
+                      <Text style={[styles.secondaryBtnText, { color: colors.text }]}>Cancel</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={deleteBusy}
+                      onPress={handleDeleteAccount}
+                      style={[styles.saveBtn, { flex: 1, backgroundColor: '#DC2626', alignItems: 'center', paddingVertical: 11 }]}
+                    >
+                      <Text style={styles.saveText}>
+                        {deleteBusy ? 'Deleting...' : 'Confirm Permanent Delete'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
 
           {/* Developer Identity & Note */}
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>

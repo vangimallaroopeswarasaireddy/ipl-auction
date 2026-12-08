@@ -151,6 +151,7 @@ npm run mobile:test
 ```
 
 For full documentation, see:
+- [`CHANGELOG.md`](CHANGELOG.md) — Release history & semantic changelog (`Keep a Changelog`)
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — Development workflow, testing rules & Apache-2.0 contribution standards
 - [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md) & [docs/SETUP.md](docs/SETUP.md) — Clean Git setup, local Postgres dev & CI/CD
 - [docs/BACKEND_ARCHITECTURE.md](docs/BACKEND_ARCHITECTURE.md) & [docs/API_REFERENCE.md](docs/API_REFERENCE.md) — Independent Node/Express/Postgres architecture, OpenAPI `/api/docs` & REST endpoints
@@ -159,6 +160,16 @@ For full documentation, see:
 - [docs/MOBILE_ARCHITECTURE.md](docs/MOBILE_ARCHITECTURE.md), [docs/ANDROID_SETUP.md](docs/ANDROID_SETUP.md), [docs/IOS_SETUP.md](docs/IOS_SETUP.md), [docs/MOBILE_API_INTEGRATION.md](docs/MOBILE_API_INTEGRATION.md) & [docs/MOBILE_BUILD_GUIDE.md](docs/MOBILE_BUILD_GUIDE.md) — Expo Android & iOS apps, `expo-secure-store` & store builds
 - [docs/INFRASTRUCTURE_SETUP.md](docs/INFRASTRUCTURE_SETUP.md), [docs/DOMAIN_AND_DNS.md](docs/DOMAIN_AND_DNS.md), [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md) & [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Domain (`iplauctionlive.com`), DNS, SSL & free-tier hosting
 - [docs/SECURITY.md](docs/SECURITY.md), [docs/BACKUP_AND_RECOVERY.md](docs/BACKUP_AND_RECOVERY.md), [docs/UI_TEST_REPORT.md](docs/UI_TEST_REPORT.md) & [docs/MOBILE_TEST_REPORT.md](docs/MOBILE_TEST_REPORT.md) — Security controls, backup drills & test reports
+
+Public Launch, Legal Drafts & Mobile Store Guides (Section 18):
+- [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) | [docs/FINAL_RELEASE_REPORT.md](docs/FINAL_RELEASE_REPORT.md) | [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
+- [docs/PRIVACY_POLICY_DRAFT.md](docs/PRIVACY_POLICY_DRAFT.md) | [docs/TERMS_AND_CONDITIONS_DRAFT.md](docs/TERMS_AND_CONDITIONS_DRAFT.md) | [docs/COOKIE_POLICY_DRAFT.md](docs/COOKIE_POLICY_DRAFT.md) | [docs/COMMUNITY_GUIDELINES.md](docs/COMMUNITY_GUIDELINES.md)
+- [docs/GOOGLE_PLAY_SUBMISSION.md](docs/GOOGLE_PLAY_SUBMISSION.md) | [docs/APP_STORE_SUBMISSION.md](docs/APP_STORE_SUBMISSION.md) | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) | [docs/SUPPORT_AND_INCIDENT_RESPONSE.md](docs/SUPPORT_AND_INCIDENT_RESPONSE.md)
+
+Post-Launch Maintenance, Monitoring & Roadmaps (Section 19):
+- [docs/POST_LAUNCH_MAINTENANCE.md](docs/POST_LAUNCH_MAINTENANCE.md) | [docs/MONITORING_GUIDE.md](docs/MONITORING_GUIDE.md) | [docs/BUG_TRACKING.md](docs/BUG_TRACKING.md)
+- [docs/SECURITY_MAINTENANCE.md](docs/SECURITY_MAINTENANCE.md) | [docs/DATABASE_MAINTENANCE.md](docs/DATABASE_MAINTENANCE.md) | [docs/USER_FEEDBACK_SYSTEM.md](docs/USER_FEEDBACK_SYSTEM.md)
+- [docs/SCALABILITY_ROADMAP.md](docs/SCALABILITY_ROADMAP.md) | [docs/FUTURE_FEATURE_ROADMAP.md](docs/FUTURE_FEATURE_ROADMAP.md) | [docs/RELEASE_MANAGEMENT.md](docs/RELEASE_MANAGEMENT.md)
 
 Verification, Readiness & Production Operations (Sections 16–17):
 - [docs/SYSTEM_INTEGRATION_REPORT.md](docs/SYSTEM_INTEGRATION_REPORT.md) | [docs/FUNCTIONAL_TEST_REPORT.md](docs/FUNCTIONAL_TEST_REPORT.md) | [docs/SECURITY_TEST_REPORT.md](docs/SECURITY_TEST_REPORT.md)

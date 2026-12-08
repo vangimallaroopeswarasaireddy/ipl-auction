@@ -64,6 +64,7 @@ import ServerSwitcher from "../components/ServerSwitcher";
 import PageBackground from "../components/PageBackground";
 import PanelSurface from "../components/PanelSurface";
 import { AuctionMobileBannerAd } from "../components/AdSlot";
+import OnboardingQuickGuide from "../components/OnboardingQuickGuide";
 import useDocumentTitle from "../hooks/useDocumentTitle";
 import {
   computeTeamSpent,
@@ -1230,6 +1231,7 @@ const LandingPage = () => {
                 onSubmit={playSolo ? handleStartSoloAuction : handleFormSubmit}
                 className="space-y-3.5 sm:space-y-4"
               >
+                <OnboardingQuickGuide />
                 {/* 1. Franchise Selector: 2 Rows of 5 on all screen sizes */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5 ml-0.5">
