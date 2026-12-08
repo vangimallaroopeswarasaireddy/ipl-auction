@@ -1,0 +1,11 @@
+node_modules
+server/node_modules
+mobile/node_modules
+dist
+mobile/dist
+mobile/.expo
+server/backups
+.git
+.env
+server/.env
+mobile/.env

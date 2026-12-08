@@ -1,0 +1,139 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { createAuthMiddleware } from './middleware/auth.js';
+import { createErrorHandler } from './middleware/validate.js';
+import { buildOpenApiSpec, renderDocsHtml } from './docs/openApiSpec.js';
+import { createAuthRoutes } from './routes/authRoutes.js';
+import { createCatalogRoutes } from './routes/catalogRoutes.js';
+import { createUserRoutes } from './routes/userRoutes.js';
+import { createAdminRoutes } from './routes/adminRoutes.js';
+import { createAuctionRoutes } from './routes/auctionRoutes.js';
+import { createAuctionService } from './services/auctionEngine.js';
+import { createWebSocketHub } from './ws/socketServer.js';
+
+export function createServerApp({ db, config, logger }) {
+  const app = express();
+  app.set('trust proxy', 1);
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (
+          config.corsOrigins.includes(origin) ||
+          (!config.isProd &&
+            (config.corsOrigins.includes('*') ||
+              origin.startsWith('http://localhost:') ||
+              origin.startsWith('http://127.0.0.1:')))
+        ) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Origin ${origin} blocked by CORS policy`));
+      },
+      credentials: true,
+    })
+  );
+
+  app.use(express.json({ limit: '1mb' }));
+
+  const globalLimiter = rateLimit({
+    windowMs: config.rateLimitWindowMs || 60_000,
+    max: config.rateLimitMaxRequests || 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many requests. Please slow down.', code: 'RATE_LIMITED' },
+  });
+  const authLimiter = rateLimit({
+    windowMs: config.rateLimitWindowMs || 60_000,
+    max: config.authRateLimitMax || 25,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many auth attempts. Try again shortly.', code: 'AUTH_RATE_LIMITED' },
+  });
+
+  app.use('/api', globalLimiter);
+  app.use('/api/auth', authLimiter);
+
+  const auth = createAuthMiddleware({ db, config });
+  const wsHub = createWebSocketHub({ db, config, logger });
+  const auctionService = createAuctionService({
+    db,
+    config,
+    logger,
+    broadcaster: wsHub,
+  });
+  wsHub.setAuctionService(auctionService);
+
+  app.get('/health', async (_req, res) => {
+    const start = Date.now();
+    try {
+      await db.query('SELECT 1');
+      res.json({
+        status: 'ok',
+        service: 'ipl-auction-backend',
+        environment: config.nodeEnv,
+        dbLatencyMs: Date.now() - start,
+        uptimeSec: Math.round(process.uptime()),
+        ws: wsHub.getStats(),
+        timestamp: Date.now(),
+      });
+    } catch (err) {
+      res.status(503).json({ status: 'degraded', error: err?.message });
+    }
+  });
+
+  app.get(
+    '/metrics',
+    auth.authenticate,
+    auth.requireRole('admin', 'moderator'),
+    async (_req, res) => {
+      const [u, a, b] = await Promise.all([
+        db.query('SELECT COUNT(*)::int AS cnt FROM users'),
+        db.query("SELECT COUNT(*)::int AS cnt FROM auctions WHERE status = 'active'"),
+        db.query('SELECT COUNT(*)::int AS cnt FROM bids'),
+      ]).catch(() => [{ rows: [{ cnt: 0 }] }, { rows: [{ cnt: 0 }] }, { rows: [{ cnt: 0 }] }]);
+
+      res.json({
+        uptimeSec: Math.round(process.uptime()),
+        memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
+        users: u.rows[0]?.cnt || 0,
+        activeAuctions: a.rows[0]?.cnt || 0,
+        totalBids: b.rows[0]?.cnt || 0,
+        ws: wsHub.getStats(),
+      });
+    }
+  );
+
+  app.get('/api/openapi.json', (req, res) => {
+    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const base = req.get('host') ? `${proto}://${req.get('host')}` : config.appBaseUrl;
+    res.json(buildOpenApiSpec(base));
+  });
+
+  app.get('/api/docs', (_req, res) => {
+    res
+      .setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+      )
+      .type('html')
+      .send(renderDocsHtml());
+  });
+
+  app.use('/api/auth', createAuthRoutes({ db, config, auth }));
+  app.use('/api', createCatalogRoutes({ db, auth }));
+  app.use('/api', createUserRoutes({ db, auth }));
+  app.use('/api', createAdminRoutes({ db, auth }));
+  app.use('/api', createAuctionRoutes({ db, auth, auctionService }));
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found', code: 'NOT_FOUND' });
+  });
+
+  app.use(createErrorHandler({ logger, isProd: config.isProd }));
+
+  return { app, wsHub, auctionService };
+}

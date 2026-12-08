@@ -1,0 +1,61 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Editor directories and files
+.cursor/
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+tmp/
+ipl_stats_career.csv
+scripts/
+
+# Agent tooling
+.agents/
+AGENTS.md
+skills-lock.json
+
+# Database backups & secrets
+backups/
+server/backups/
+*.sql.gz
+*.pem
+*.key
+*.crt
+coverage/
+
+# Mobile / Expo build artifacts & local native outputs
+mobile/.expo/
+mobile/.expo-tmp/
+mobile/dist/
+mobile/dist-export/
+mobile/android/
+mobile/ios/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+*.orig.*

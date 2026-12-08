@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Allow: /players
+Allow: /guide
+Allow: /about
+Allow: /privacy
+Allow: /terms
+Disallow: /lobby/
+Disallow: /auction/
+Disallow: /summary/
+Disallow: /admin
+Disallow: /admin/
+
+Sitemap: https://www.iplauctionlive.com/sitemap.xml

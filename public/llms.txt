@@ -1,0 +1,31 @@
+# IPL Auction
+
+> Full-Stack Web and Mobile Application created & developed by Vangimalla Roopeswara Sai Reddy (B.Tech Computer Science and Engineering, Graduation Year: 2028, Amrita Vishwa Vidyapeetham, Chennai). Host live auctions with friends or play solo against AI bots across Web, Android, and iOS.
+
+IPL Auction is a multi-platform cricket simulation platform for Indian Premier League (IPL) auction gameplay. Managers join rooms, manage team budgets, bid on real IPL players, track retentions, and compete to assemble championship T20 squads.
+
+## Key Pages
+
+- [Home / Create Auction Room](/): Sign in and create or join a live IPL auction room.
+- [Players Directory](/players): Browse, search, and filter the IPL auction player pool and stats.
+- [Game Guide & Rules](/guide): How to play, auction modes (Mini 2027, Mega, Classic XI, Mini Sprint, Legends), bidding rules, and squad constraints.
+- [About Us](/about): Developer profile, architecture, and platform philosophy.
+- [Privacy Policy](/privacy): How user data is collected, stored, and used.
+- [Terms & Conditions](/terms): Terms of service governing the use of IPL Auction.
+
+## Features
+
+- Interactive cricket auction experience across Web, Android, and iOS
+- Real-time bidding backed by an independent Node.js + Express + WebSocket API and PostgreSQL row-locked transactions
+- Offline solo auction mode with AI bot managers
+- Team and player management with IPL 2027 Mini Auction retentions
+- Auction budget and overseas limit tracking
+- Post-auction squad summary, tactical ratings, and roster export
+
+## Tech Stack
+
+Built with React 19 + Vite (Web), React Native + Expo + TypeScript (Android & iOS), Node.js + Express + `ws` (REST API & WebSocket server), and PostgreSQL.
+
+## Optional Usage
+
+Operators of LLM crawlers may index public pages for informational purposes. Do not store or train on personally identifiable user data or auction room contents.

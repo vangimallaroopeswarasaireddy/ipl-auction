@@ -1,0 +1,1 @@
+# Configure your own AdSense publisher record here before deploying if monetization is enabled.

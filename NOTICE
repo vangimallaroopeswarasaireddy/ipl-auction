@@ -1,0 +1,17 @@
+IPL Auction
+Copyright 2026 Vangimalla Roopeswara Sai Reddy
+Amrita Vishwa Vidyapeetham, Chennai (B.Tech Computer Science and Engineering, Batch 2028)
+
+This product includes software originally developed as CrickAuction by Shaurya Upadhyay,
+licensed under the Apache License, Version 2.0 (see the LICENSE file).
+
+Original Author Attribution:
+- Original Project: CrickAuction
+- Original Author: Shaurya Upadhyay
+- License: Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+
+Modifications & Multi-Platform Expansion:
+- Rebranded and restructured as IPL Auction by Vangimalla Roopeswara Sai Reddy.
+- Extracted shared cross-platform domain engine (@ipl-auction/shared).
+- Modernized web UI/UX with dual Light/Dark themes and email/password authentication.
+- Added React Native / Expo Android & iOS applications and an independent Node.js REST/WebSocket + PostgreSQL backend.

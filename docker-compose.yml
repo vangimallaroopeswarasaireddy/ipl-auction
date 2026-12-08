@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ipl-auction-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ipl_auction}
+      POSTGRES_USER: ${POSTGRES_USER:-ipl_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ipl_auction_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ipl_admin} -d ${POSTGRES_DB:-ipl_auction}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ipl_internal
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    container_name: ipl-auction-server
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-ipl_admin}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ipl_auction}
+      DATABASE_SSL: "false"
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://www.iplauctionlive.com,https://admin.iplauctionlive.com,http://localhost:5173}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+    ports:
+      - "${API_PORT:-4000}:4000"
+    volumes:
+      - ./server/backups:/app/server/backups
+    networks:
+      - ipl_internal
+
+  # Optional built-in TLS reverse proxy (start with: docker compose --profile proxy up -d)
+  caddy:
+    image: caddy:2-alpine
+    container_name: ipl-auction-proxy
+    profiles: ["proxy"]
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ROOT_DOMAIN: ${ROOT_DOMAIN:-iplauctionlive.com}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - ipl_internal
+
+volumes:
+  ipl_auction_pgdata:
+  caddy_data:
+  caddy_config:
+
+networks:
+  ipl_internal:
+    driver: bridge
