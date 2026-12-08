@@ -14,7 +14,7 @@
     "seed": "node src/db/seed.js",
     "backup": "node scripts/backup.js",
     "restore": "node scripts/restore.js",
-    "test": "node --test tests/backend.test.js"
+    "test": "node --test tests/backend.test.js tests/integrationSuite.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

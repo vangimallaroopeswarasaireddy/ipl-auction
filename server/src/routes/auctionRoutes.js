@@ -7,7 +7,27 @@ const createAuctionSchema = z.object({
   isPublic: z.boolean().optional().default(true),
   teamId: z.string().trim().min(2).max(10).default('MI'),
   bidTimerSec: z.number().int().min(5).max(30).optional().default(10),
-  customRetainedIds: z.array(z.string()).nullable().optional(),
+  customRetainedIds: z.array(z.string().max(64)).max(60).nullable().optional(),
+});
+
+const soloTeamSyncSchema = z.object({
+  teamId: z.string().trim().min(2).max(10),
+  teamName: z.string().max(80).optional(),
+  userId: z.string().max(80).optional(),
+  isBot: z.boolean().optional(),
+  budgetRemaining: z.number().min(0).max(200).optional(),
+  spent: z.number().min(0).max(200).optional(),
+  squad: z.array(z.any()).max(30).optional(),
+});
+
+const soloSyncSchema = z.object({
+  id: z.string().trim().min(3).max(64).optional(),
+  hostName: z.string().max(80).optional(),
+  auctionType: z.enum(['mini', 'mega', 'sprint11', 'sprint5', 'legends']).optional(),
+  squadLimit: z.number().int().min(5).max(30).optional(),
+  overseasLimit: z.number().int().min(0).max(12).optional(),
+  settings: z.record(z.any()).optional(),
+  teams: z.array(soloTeamSyncSchema).max(12).optional(),
 });
 
 const selectTeamSchema = z.object({
@@ -90,6 +110,7 @@ export function createAuctionRoutes({ db, auth, auctionService }) {
   router.post(
     '/auctions/solo/sync',
     auth.authenticate,
+    validateBody(soloSyncSchema),
     asyncHandler(async (req, res) => {
       const out = await auctionService.persistSoloAuction({
         user: req.user,

@@ -17,7 +17,14 @@ npm run server:backup
 node server/scripts/backup.js /mnt/backups/ipl-auction-$(date +%F).json.gz
 ```
 
-Default destination: `server/backups/ipl-auction-backup-<ISO-timestamp>.json.gz`.
+Default destination: `server/backups/ipl-auction-backup-<ISO-timestamp>.json.gz` (includes all 23 relational tables in `BACKUP_TABLE_ORDER`, including `refresh_tokens`, `password_reset_tokens`, `bids`, `auction_results`, and `team_purse_transactions`).
+
+---
+
+## 1A. Auction & Application Crash Recovery Strategy
+
+- **Live Auction Recovery (`auctions.live_state`):** Every lot progression, bid, pass vote, pause timestamp, and winner settlement commits transactionally to PostgreSQL (`auctions.live_state` + `bids` + `auction_results` + `team_purse_transactions`). Restarting `server/` immediately restores room state (`GET /api/auctions/:id` & WS `room:snapshot`), and the `500ms` server tick (`tickActiveAuctions()`) settles any expired active lots automatically.
+- **Health & Error Visibility:** Monitor `GET /health` (active `SELECT 1` + WebSocket stats), `GET /metrics` (authenticated `admin`/`moderator` JSON telemetry), and structured redacted JSON stdout/stderr logs (`server/src/utils/logger.js`).
 
 ---
 

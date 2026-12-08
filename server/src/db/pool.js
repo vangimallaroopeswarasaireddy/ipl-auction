@@ -8,7 +8,9 @@ export function createPgPool(config) {
     max: config.dbPoolMax || 20,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
-    ssl: config.databaseSsl ? { rejectUnauthorized: false } : undefined,
+    ssl: config.databaseSsl
+      ? { rejectUnauthorized: Boolean(config.databaseSslRejectUnauthorized) }
+      : undefined,
   });
 
   return {

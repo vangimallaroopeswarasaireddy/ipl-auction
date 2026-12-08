@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- |
 | **TypeScript Validation** | `npm run typecheck --prefix mobile` | **Pass (0 errors)** | Verified `AuthContext.tsx`, `backendClient.ts`, `directoryApi.ts`, and all 8 mobile screens |
 | **Mobile Logic Unit Tests** | `npm test --prefix mobile` | **4 passed, 0 failed (`383ms`)** | Offline solo init, shared purse/bid rules, 2027 retentions parity, env config parity |
-| **Android & iOS Expo Export** | `npm run export:all --prefix mobile` | **Pass (`0` errors)** | Android Hermes bundle (`3.06 MB`, `1055` modules in `16966ms`) & iOS Hermes bundle (`3.05 MB`, `1054` modules in `20432ms`) |
+| **Android & iOS Expo Export** | `npm run export:all --prefix mobile` | **Pass (`0` errors)** | Android Hermes bundle (`3.22 MB`, `1139` modules in `9280ms`) & iOS Hermes bundle (`3.21 MB`, `1144` modules in `12493ms`) |
 
 ---
 

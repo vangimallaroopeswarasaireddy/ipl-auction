@@ -49,6 +49,20 @@ function buildDepartmentRatings(participants) {
 }
 
 export function createAuctionService({ db, config, logger, broadcaster }) {
+  const roomLocks = new Map();
+  const withRoomLock = (roomId, fn) => {
+    const prev = roomLocks.get(roomId) || Promise.resolve();
+    const next = prev.then(fn, fn);
+    const tail = next.catch(() => {});
+    roomLocks.set(roomId, tail);
+    tail.finally(() => {
+      if (roomLocks.get(roomId) === tail) {
+        roomLocks.delete(roomId);
+      }
+    });
+    return next;
+  };
+
   const emitRoom = (roomId, type, data) => {
     broadcaster?.broadcastToRoom(roomId, {
       type,
@@ -676,7 +690,12 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
   async function placeBid({ roomId, userId, participantIdOverride = null, amount = null, clientRequestId = null }) {
     const reqKey = clientRequestId || `req_${crypto.randomUUID()}`;
 
-    const bidResult = await withTransaction(db, async (client) => {
+    const bidResult = await withRoomLock(roomId, () => withTransaction(db, async (client) => {
+      const aucRes = await client.query('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [roomId]);
+      const auction = aucRes.rows[0];
+      if (!auction) throw new HttpError(404, 'Auction room not found', 'NOT_FOUND');
+
+      // Re-check after acquiring FOR UPDATE lock so concurrent duplicate clientRequestIds serialize cleanly
       const dupCheck = await client.query(
         `SELECT * FROM bids WHERE auction_id = $1 AND client_request_id = $2 LIMIT 1`,
         [roomId, reqKey]
@@ -685,9 +704,6 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
         return { duplicate: true, bid: dupCheck.rows[0] };
       }
 
-      const aucRes = await client.query('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [roomId]);
-      const auction = aucRes.rows[0];
-      if (!auction) throw new HttpError(404, 'Auction room not found', 'NOT_FOUND');
       if (auction.status !== 'active') {
         throw new HttpError(409, 'Auction is not currently active', 'AUCTION_NOT_ACTIVE');
       }
@@ -728,6 +744,14 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
       const player = PLAYER_BY_ID.get(live.playerId);
       if (!player) throw new HttpError(404, 'Active player lot not found', 'PLAYER_NOT_FOUND');
 
+      const soldRes = await client.query(
+        `SELECT status FROM auction_results WHERE auction_id = $1 AND player_id = $2 AND status = 'sold' LIMIT 1`,
+        [roomId, player.id]
+      );
+      if (soldRes.rows[0]) {
+        throw new HttpError(409, 'Player has already been sold in this auction', 'ALREADY_SOLD');
+      }
+
       const minNext =
         live.highBidderId && Number(live.currentBid) > 0
           ? getNextBidAmount(player, Number(live.currentBid))
@@ -752,6 +776,7 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
         squadLimit: auction.max_squad,
         overseasLimit: auction.max_overseas,
         budget: Number(auction.budget_cr),
+        playerIndex: IPL_PLAYERS,
       });
       if (constraintErr) {
         throw new HttpError(400, constraintErr, 'CONSTRAINT_VIOLATION');
@@ -806,7 +831,7 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
         participant,
         amount: targetAmount,
       };
-    });
+    }));
 
     if (bidResult.duplicate) {
       const snap = await getAuctionSnapshot(roomId);
@@ -833,7 +858,7 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
   }
 
   async function votePass({ roomId, userId }) {
-    await withTransaction(db, async (client) => {
+    await withRoomLock(roomId, () => withTransaction(db, async (client) => {
       const aucRes = await client.query('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [roomId]);
       const auction = aucRes.rows[0];
       if (!auction || auction.status !== 'active' || auction.live_state?.status !== 'bidding') {
@@ -868,7 +893,7 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
         roomId,
         JSON.stringify(updatedLive),
       ]);
-    });
+    }));
 
     const fresh = await getAuctionSnapshot(roomId);
     emitRoom(roomId, 'lot:pass_voted', fresh);
@@ -876,7 +901,7 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
   }
 
   async function settleOrAdvanceLot(roomId, { forceSettle = false, forceAdvance = false } = {}) {
-    const outcome = await withTransaction(db, async (client) => {
+    const outcome = await withRoomLock(roomId, () => withTransaction(db, async (client) => {
       const aucRes = await client.query('SELECT * FROM auctions WHERE id = $1 FOR UPDATE', [roomId]);
       const auction = aucRes.rows[0];
       if (!auction || auction.status !== 'active' || !auction.live_state) return null;
@@ -897,12 +922,15 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
           const winner = partRes.rows[0];
           if (winner) {
             const bidAmt = r2(Number(live.currentBid));
-            const newRemaining = r2(Math.max(0, Number(winner.budget_remaining_cr) - bidAmt));
-            const newSpent = r2(Number(winner.spent_cr) + bidAmt);
             const curSquad = Array.isArray(winner.squad) ? [...winner.squad] : [];
             const alreadyInSquad = curSquad.some((s) => (typeof s === 'string' ? s : s?.id) === player.id);
 
             if (!alreadyInSquad) {
+              if (Number(winner.budget_remaining_cr) < bidAmt) {
+                throw new HttpError(409, 'Winner purse balance is insufficient at settlement', 'INSUFFICIENT_PURSE');
+              }
+              const newRemaining = r2(Number(winner.budget_remaining_cr) - bidAmt);
+              const newSpent = r2(Number(winner.spent_cr) + bidAmt);
               curSquad.push({
                 id: player.id,
                 name: player.name,
@@ -911,57 +939,57 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
                 bid: bidAmt,
                 image: player.image,
               });
+              const osCnt = countOverseas(curSquad, IPL_PLAYERS);
+
+              await client.query(
+                `UPDATE auction_participants
+                 SET budget_remaining_cr = $2, spent_cr = $3, squad = $4::jsonb, squad_count = $5, overseas_count = $6
+                 WHERE id = $1`,
+                [winner.id, newRemaining, newSpent, JSON.stringify(curSquad), curSquad.length, osCnt]
+              );
+
+              await client.query(
+                `INSERT INTO team_purse_transactions (
+                   id, auction_id, participant_id, tx_type, amount_cr, balance_after_cr, reference_player_id, description
+                 ) VALUES ($1, $2, $3, 'bid_debit', $4, $5, $6, $7)`,
+                [
+                  `ptx_${crypto.randomUUID()}`,
+                  roomId,
+                  winner.id,
+                  -bidAmt,
+                  newRemaining,
+                  player.id,
+                  `Signed ${player.name} for ₹${bidAmt.toFixed(2)} Cr`,
+                ]
+              );
+
+              await client.query(
+                `INSERT INTO auction_results (
+                   id, auction_id, lot_index, player_id, winning_participant_id, winning_team_id, status, final_price_cr
+                 ) VALUES ($1, $2, $3, $4, $5, $6, 'sold', $7)
+                 ON CONFLICT (auction_id, player_id) DO NOTHING`,
+                [
+                  `res_${crypto.randomUUID()}`,
+                  roomId,
+                  live.currentPlayerIndex || 0,
+                  player.id,
+                  winner.id,
+                  winner.team_id,
+                  bidAmt,
+                ]
+              );
+
+              await client.query(
+                `INSERT INTO auction_messages (id, auction_id, sender_name, team_id, message_type, body)
+                 VALUES ($1, $2, 'Auctioneer', $3, 'sold', $4)`,
+                [
+                  `msg_${crypto.randomUUID()}`,
+                  roomId,
+                  winner.team_id,
+                  `🔨 SOLD! ${player.name} goes to ${winner.team_id} for ₹${bidAmt.toFixed(2)} Cr!`,
+                ]
+              );
             }
-            const osCnt = countOverseas(curSquad, IPL_PLAYERS);
-
-            await client.query(
-              `UPDATE auction_participants
-               SET budget_remaining_cr = $2, spent_cr = $3, squad = $4::jsonb, squad_count = $5, overseas_count = $6
-               WHERE id = $1`,
-              [winner.id, newRemaining, newSpent, JSON.stringify(curSquad), curSquad.length, osCnt]
-            );
-
-            await client.query(
-              `INSERT INTO team_purse_transactions (
-                 id, auction_id, participant_id, tx_type, amount_cr, balance_after_cr, reference_player_id, description
-               ) VALUES ($1, $2, $3, 'bid_debit', $4, $5, $6, $7)`,
-              [
-                `ptx_${crypto.randomUUID()}`,
-                roomId,
-                winner.id,
-                -bidAmt,
-                newRemaining,
-                player.id,
-                `Signed ${player.name} for ₹${bidAmt.toFixed(2)} Cr`,
-              ]
-            );
-
-            await client.query(
-              `INSERT INTO auction_results (
-                 id, auction_id, lot_index, player_id, winning_participant_id, winning_team_id, status, final_price_cr
-               ) VALUES ($1, $2, $3, $4, $5, $6, 'sold', $7)
-               ON CONFLICT (auction_id, player_id) DO NOTHING`,
-              [
-                `res_${crypto.randomUUID()}`,
-                roomId,
-                live.currentPlayerIndex || 0,
-                player.id,
-                winner.id,
-                winner.team_id,
-                bidAmt,
-              ]
-            );
-
-            await client.query(
-              `INSERT INTO auction_messages (id, auction_id, sender_name, team_id, message_type, body)
-               VALUES ($1, $2, 'Auctioneer', $3, 'sold', $4)`,
-              [
-                `msg_${crypto.randomUUID()}`,
-                roomId,
-                winner.team_id,
-                `🔨 SOLD! ${player.name} goes to ${winner.team_id} for ₹${bidAmt.toFixed(2)} Cr!`,
-              ]
-            );
           }
         } else if (player) {
           await client.query(
@@ -1002,7 +1030,7 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
         const playerOrder = Array.isArray(auction.player_order) ? auction.player_order : [];
         const nextIdx = getNextUnsoldPlayerIndex(playerOrder, live.playerId, teamsForCheck);
 
-        if (nextIdx === -1) {
+        if (nextIdx === undefined || nextIdx === null || nextIdx === -1) {
           const ratings = buildDepartmentRatings(partRes.rows);
           await client.query(
             `UPDATE auctions
@@ -1043,7 +1071,7 @@ export function createAuctionService({ db, config, logger, broadcaster }) {
       }
 
       return null;
-    });
+    }));
 
     if (outcome) {
       const fresh = await getAuctionSnapshot(roomId);

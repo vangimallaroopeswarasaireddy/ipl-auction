@@ -32,6 +32,20 @@ export function createWebSocketHub({ db, config, logger }) {
     return false;
   }
 
+  async function syncOnlineStatus(roomId, userId, online) {
+    if (!roomId || !userId) return;
+    try {
+      await db.query(
+        `UPDATE auction_participants
+         SET is_online = $3
+         WHERE auction_id = $1 AND user_id = $2 AND is_bot = FALSE`,
+        [roomId, userId, Boolean(online)]
+      );
+    } catch {
+      /* ignore presence sync failure on transient shutdown */
+    }
+  }
+
   function joinRoomSocket(ws, roomId) {
     if (!roomId) return;
     if (!rooms.has(roomId)) rooms.set(roomId, new Set());
@@ -46,6 +60,12 @@ export function createWebSocketHub({ db, config, logger }) {
       const set = rooms.get(rId);
       if (set) {
         set.delete(ws);
+        const stillConnected = Array.from(set).some(
+          (other) => clientMeta.get(other)?.user?.id === meta.user?.id
+        );
+        if (!stillConnected && meta.user?.id) {
+          void syncOnlineStatus(rId, meta.user.id, false);
+        }
         if (set.size === 0) rooms.delete(rId);
       }
     }
@@ -126,6 +146,7 @@ export function createWebSocketHub({ db, config, logger }) {
         return;
       }
       joinRoomSocket(ws, initialRoomId);
+      await syncOnlineStatus(initialRoomId, user.id, true);
       if (auctionService) {
         const snap = await auctionService.getAuctionSnapshot(initialRoomId).catch(() => null);
         if (snap && ws.readyState === 1) {
@@ -168,6 +189,7 @@ export function createWebSocketHub({ db, config, logger }) {
             return;
           }
           joinRoomSocket(ws, msg.roomId);
+          await syncOnlineStatus(msg.roomId, meta.user.id, true);
           if (auctionService) {
             const snap = await auctionService.getAuctionSnapshot(msg.roomId);
             if (snap) {

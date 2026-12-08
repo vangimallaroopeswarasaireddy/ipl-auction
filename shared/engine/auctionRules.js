@@ -142,6 +142,7 @@ export function getNextBidAmount(player, currentBid) {
 export function getSquadConstraintError({
   team,
   player,
+  nextBid,
   squadLimit = 25,
   overseasLimit = 8,
   playerIndex,
@@ -163,6 +164,17 @@ export function getSquadConstraintError({
     const overseas = countOverseas(squad, playerIndex);
     if (overseas >= toFiniteNumber(overseasLimit, 8)) {
       return 'Overseas player limit reached';
+    }
+  }
+
+  if (
+    nextBid !== undefined &&
+    nextBid !== null &&
+    team.budgetRemaining !== undefined &&
+    team.budgetRemaining !== null
+  ) {
+    if (r2(toFiniteNumber(team.budgetRemaining, 0)) < r2(toFiniteNumber(nextBid, 0))) {
+      return 'Insufficient purse for this bid';
     }
   }
 
