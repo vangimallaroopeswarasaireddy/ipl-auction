@@ -1,6 +1,6 @@
 # CI/CD Pipeline Setup (`ci-deploy.yml`)
 
-**Owner:** Vangimalla Roopeswara Sai Reddy  
+**Owner:** Vangimalla Roopeswara Sai Reddy
 **Repository:** `https://github.com/vangimallaroopeswarasaireddy/ipl-auction`
 
 ---

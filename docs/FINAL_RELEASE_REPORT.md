@@ -1,9 +1,9 @@
 # IPL Auction — Final Public Launch Readiness Report (Section 18)
 
-**Project Name:** IPL Auction  
-**Creator & Developer:** Vangimalla Roopeswara Sai Reddy (B.Tech CSE Batch of 2028, Amrita Vishwa Vidyapeetham, Chennai)  
-**Target Web Domain:** `www.iplauctionlive.com` (`api.iplauctionlive.com`, `admin.iplauctionlive.com`)  
-**Mobile Package / Bundle ID:** `app.iplauction.mobile`  
+**Project Name:** IPL Auction
+**Creator & Developer:** Vangimalla Roopeswara Sai Reddy (B.Tech CSE Batch of 2028, Amrita Vishwa Vidyapeetham, Chennai)
+**Target Web Domain:** `www.iplauctionlive.com` (`api.iplauctionlive.com`, `admin.iplauctionlive.com`)
+**Mobile Package / Bundle ID:** `app.iplauction.mobile`
 **Release Gate Status:** **ALL PRE-LAUNCH ENGINEERING GATES PASSED LOCALLY — AWAITING USER LAUNCH APPROVAL**
 
 > [!IMPORTANT]

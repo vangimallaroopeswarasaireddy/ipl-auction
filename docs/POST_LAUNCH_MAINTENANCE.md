@@ -1,6 +1,6 @@
 # Post-Launch Maintenance Playbook (Section 19)
 
-**Platform Owner:** Vangimalla Roopeswara Sai Reddy  
+**Platform Owner:** Vangimalla Roopeswara Sai Reddy
 **Activation Gate:** Execute recurring production cadences once live hosting & domain (`iplauctionlive.com`) are deployed and approved. *(Before deployment, all local checks run against development/CI environments.)*
 
 ---

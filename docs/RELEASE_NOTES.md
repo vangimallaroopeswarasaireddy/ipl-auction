@@ -1,7 +1,7 @@
 # IPL Auction v2.0.0 — Release Notes (Section 18)
 
-**Release Candidate Version:** `2.0.0`  
-**Owner & Developer:** Vangimalla Roopeswara Sai Reddy (B.Tech CSE 2028, Amrita Vishwa Vidyapeetham, Chennai)  
+**Release Candidate Version:** `2.0.0`
+**Owner & Developer:** Vangimalla Roopeswara Sai Reddy (B.Tech CSE 2028, Amrita Vishwa Vidyapeetham, Chennai)
 **Repository:** `https://github.com/vangimallaroopeswarasaireddy/ipl-auction`
 
 ---

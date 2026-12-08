@@ -1,6 +1,6 @@
 # Database Maintenance, Tuning & Lifecycle Guide (Section 19)
 
-**Engine:** PostgreSQL 15 / 16 (`server/migrations/001_initial_schema.sql`, `002_seed_roles_settings.sql`)  
+**Engine:** PostgreSQL 15 / 16 (`server/migrations/001_initial_schema.sql`, `002_seed_roles_settings.sql`)
 **Total Schema Tables Exported by Backup:** `23` tables (`server/scripts/backup.js` `BACKUP_TABLE_ORDER`)
 
 ---

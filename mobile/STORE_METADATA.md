@@ -1,7 +1,7 @@
 # Mobile Store Metadata & Pre-Submission Guide (`mobile/`)
 
-**Application:** IPL Auction  
-**Owner & Developer:** Vangimalla Roopeswara Sai Reddy  
+**Application:** IPL Auction
+**Owner & Developer:** Vangimalla Roopeswara Sai Reddy
 **Android Package / iOS Bundle Identifier:** `app.iplauction.mobile` ([`app.config.ts`](app.config.ts))
 
 > [!IMPORTANT]

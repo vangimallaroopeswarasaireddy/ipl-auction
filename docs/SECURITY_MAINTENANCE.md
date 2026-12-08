@@ -1,6 +1,6 @@
 # Security Maintenance & Patch Management Guide (Section 19)
 
-**Owner:** Vangimalla Roopeswara Sai Reddy  
+**Owner:** Vangimalla Roopeswara Sai Reddy
 **Baseline Security Controls Reference:** [`docs/SECURITY.md`](SECURITY.md)
 
 ---

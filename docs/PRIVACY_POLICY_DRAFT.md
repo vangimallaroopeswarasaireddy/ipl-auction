@@ -3,9 +3,9 @@
 > [!WARNING]
 > **STATUS: DRAFT FOR OPERATOR / LEGAL REVIEW ONLY.** Review and customize jurisdiction-specific clauses, hosting regions, and advertising settings with qualified counsel before publishing as binding legal terms.
 
-**Application:** IPL Auction (Web, Android & iOS)  
-**Operator:** Vangimalla Roopeswara Sai Reddy  
-**Contact Email:** `contact@iplauctionlive.com`  
+**Application:** IPL Auction (Web, Android & iOS)
+**Operator:** Vangimalla Roopeswara Sai Reddy
+**Contact Email:** `contact@iplauctionlive.com`
 **Effective Date (Upon Publication):** *Pending Public Launch Approval*
 
 ---

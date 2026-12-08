@@ -1,6 +1,6 @@
 # Production Deployment Guide (Section 17)
 
-**Owner:** Vangimalla Roopeswara Sai Reddy  
+**Owner:** Vangimalla Roopeswara Sai Reddy
 **Hold Gate:** Do **not** execute live deployment or billing commands until domain & cloud provider confirmation is given.
 
 ---

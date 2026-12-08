@@ -1,6 +1,6 @@
 # Support & Incident Response Runbook (Section 18)
 
-**Platform Owner:** Vangimalla Roopeswara Sai Reddy  
+**Platform Owner:** Vangimalla Roopeswara Sai Reddy
 **Support Channels:** [`/support`](../src/pages/SupportPage.jsx) | Mobile **Profile -> Help & Feedback** | Email: `contact@iplauctionlive.com` | GitHub Issues: `https://github.com/vangimallaroopeswarasaireddy/ipl-auction/issues`
 
 ---

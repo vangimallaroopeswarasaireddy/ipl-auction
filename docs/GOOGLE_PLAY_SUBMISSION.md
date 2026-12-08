@@ -1,7 +1,7 @@
 # Google Play Store Submission Checklist & Guide (Section 18)
 
-**Application:** IPL Auction (`app.iplauction.mobile`)  
-**Owner:** Vangimalla Roopeswara Sai Reddy  
+**Application:** IPL Auction (`app.iplauction.mobile`)
+**Owner:** Vangimalla Roopeswara Sai Reddy
 **Submission Status:** **PENDING USER APPROVAL — DO NOT SUBMIT AUTOMATICALLY**
 
 ---

@@ -1,6 +1,6 @@
 # Bug Tracking & Triage Workflow (Section 19)
 
-**Primary Issue Tracker:** `https://github.com/vangimallaroopeswarasaireddy/ipl-auction/issues`  
+**Primary Issue Tracker:** `https://github.com/vangimallaroopeswarasaireddy/ipl-auction/issues`
 **In-App User Intake:** [`/support`](../src/pages/SupportPage.jsx) & Landing Feedback FAB -> `POST /api/feedback` -> PostgreSQL `feedbacks` -> [`/admin`](../src/pages/AdminPanel.jsx) Feedbacks Tab
 
 ---

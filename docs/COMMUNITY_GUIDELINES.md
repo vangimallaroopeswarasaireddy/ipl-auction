@@ -1,6 +1,6 @@
 # Community Guidelines & Acceptable Use Policy (Section 18)
 
-**Platform:** IPL Auction (Web, Android & iOS)  
+**Platform:** IPL Auction (Web, Android & iOS)
 **Enforcement Contacts:** [`/support`](../src/pages/SupportPage.jsx) | `contact@iplauctionlive.com`
 
 ---

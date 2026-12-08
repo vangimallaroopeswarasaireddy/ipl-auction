@@ -3,7 +3,7 @@
 > [!WARNING]
 > **STATUS: DRAFT FOR OPERATOR / LEGAL REVIEW ONLY.** Verify regional ePrivacy / GDPR consent banner text if enabling third-party ad networks before public launch.
 
-**Application:** IPL Auction Web & Mobile  
+**Application:** IPL Auction Web & Mobile
 **Contact:** `contact@iplauctionlive.com`
 
 ---

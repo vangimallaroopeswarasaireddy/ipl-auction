@@ -1,6 +1,6 @@
 # GitHub Repository Ownership & Setup Guide
 
-**Repository Name:** `ipl-auction`  
+**Repository Name:** `ipl-auction`
 **Project Owner:** Vangimalla Roopeswara Sai Reddy
 
 ---

@@ -1,6 +1,6 @@
 # Production Monitoring & Observability Guide (Section 19)
 
-**Owner:** Vangimalla Roopeswara Sai Reddy  
+**Owner:** Vangimalla Roopeswara Sai Reddy
 **Activation Status:** Monitoring endpoints & structured loggers are **built into `server/`**, ready to point external uptime probes at once production hosting is deployed (`docs/DEPLOYMENT_GUIDE.md`). *(No live production monitor is running prior to launch approval.)*
 
 ---

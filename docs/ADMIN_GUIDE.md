@@ -1,7 +1,7 @@
 # IPL Auction — Operator & Administrator Guide (Section 18)
 
-**Platform Owner:** Vangimalla Roopeswara Sai Reddy  
-**Admin Portal Route:** `/admin` (`www.iplauctionlive.com/admin` or `admin.iplauctionlive.com`)  
+**Platform Owner:** Vangimalla Roopeswara Sai Reddy
+**Admin Portal Route:** `/admin` (`www.iplauctionlive.com/admin` or `admin.iplauctionlive.com`)
 **API Endpoints Covered:** `/api/admin/*`, `/metrics`, `/health`
 
 ---

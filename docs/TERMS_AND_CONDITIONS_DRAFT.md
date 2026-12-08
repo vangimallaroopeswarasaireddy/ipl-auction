@@ -3,8 +3,8 @@
 > [!WARNING]
 > **STATUS: DRAFT FOR OPERATOR / LEGAL REVIEW ONLY.** Have qualified counsel review governing law, liability caps, and age restrictions prior to public release.
 
-**Application:** IPL Auction (Web, Android & iOS)  
-**Operator & Maintainer:** Vangimalla Roopeswara Sai Reddy (B.Tech CSE Batch of 2028, Amrita Vishwa Vidyapeetham, Chennai)  
+**Application:** IPL Auction (Web, Android & iOS)
+**Operator & Maintainer:** Vangimalla Roopeswara Sai Reddy (B.Tech CSE Batch of 2028, Amrita Vishwa Vidyapeetham, Chennai)
 **Contact:** `contact@iplauctionlive.com`
 
 ---

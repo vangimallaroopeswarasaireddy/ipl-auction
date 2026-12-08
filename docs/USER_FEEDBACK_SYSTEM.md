@@ -1,6 +1,6 @@
 # User Feedback & Continuous Product Loop (Section 19)
 
-**Owner:** Vangimalla Roopeswara Sai Reddy  
+**Owner:** Vangimalla Roopeswara Sai Reddy
 **Database Storage:** PostgreSQL `feedbacks` table (`server/migrations/001_initial_schema.sql` lines 284–296)
 
 ---
