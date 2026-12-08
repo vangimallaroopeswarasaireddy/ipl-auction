@@ -11,7 +11,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "node --env-file-if-exists=.env --test",
+    "test": "node --env-file-if-exists=.env --test ./tests",
     "server:dev": "npm run dev --prefix server",
     "server:start": "npm start --prefix server",
     "server:migrate": "npm run migrate --prefix server",
