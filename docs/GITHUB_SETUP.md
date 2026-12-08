@@ -32,7 +32,7 @@ The original upstream source backup archive remains untouched outside this worki
    ```
 3. Attach your personal remote and push `main`:
    ```bash
-   git remote add origin https://github.com/<YOUR_GITHUB_USERNAME>/ipl-auction.git
+   git remote add origin https://github.com/vangimallaroopeswarasaireddy/ipl-auction.git
    git remote -v
    git push -u origin main
    ```

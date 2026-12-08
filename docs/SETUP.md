@@ -103,7 +103,7 @@ Before creating your own repository and pushing source code:
    ```
 3. Point `origin` to your repository instead of the original upstream repo:
    ```bash
-   git remote set-url origin https://github.com/<YOUR_GITHUB_USERNAME>/ipl-auction.git
+   git remote set-url origin https://github.com/vangimallaroopeswarasaireddy/ipl-auction.git
    git remote -v
    ```
 4. Configure GitHub Actions ([`.github/workflows/ci-deploy.yml`](../.github/workflows/ci-deploy.yml)) so every push verifies backend PostgreSQL tests, Web tests & production Vite builds, Mobile TypeScript checks, and the backend Dockerfile.

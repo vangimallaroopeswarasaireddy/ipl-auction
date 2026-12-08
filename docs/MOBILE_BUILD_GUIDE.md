@@ -121,5 +121,5 @@ cd ios && pod install
 1. Run `eas credentials` to configure:
    - **Android:** Firebase Cloud Messaging (FCM v1 service account key)
    - **iOS:** Apple Push Notification service (APNs `.p8` key)
-2. Ensure the Cloudflare Worker (`/api/notifications/register` & `/api/notifications/dispatch`) is deployed and reachable via `EXPO_PUBLIC_DIRECTORY_API_URL`.
+2. Ensure the owned Node.js + PostgreSQL backend (`/api/notifications/tokens` and auction dispatch triggers) is deployed and reachable via `EXPO_PUBLIC_API_URL`.
 3. Enable alerts inside the **Profile & Settings** tab on a physical Android or iOS device.

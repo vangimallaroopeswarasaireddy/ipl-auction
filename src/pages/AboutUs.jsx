@@ -281,7 +281,7 @@ const AboutUs = () => {
                     <ArrowRight size={12} />
                   </Link>
                   <a
-                    href={import.meta.env.VITE_GITHUB_REPO ? (import.meta.env.VITE_GITHUB_REPO.startsWith('http') ? import.meta.env.VITE_GITHUB_REPO : `https://github.com/${import.meta.env.VITE_GITHUB_REPO}`) : 'https://github.com/RoopeswaraSaiReddy/ipl-auction'}
+                    href={import.meta.env.VITE_GITHUB_REPO ? (import.meta.env.VITE_GITHUB_REPO.startsWith('http') ? import.meta.env.VITE_GITHUB_REPO : `https://github.com/${import.meta.env.VITE_GITHUB_REPO}`) : 'https://github.com/vangimallaroopeswarasaireddy/ipl-auction'}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="px-3.5 py-2 rounded-md bg-slate-500/25 hover:bg-slate-500/35 border border-slate-400/30 text-xs font-semibold text-white transition-all flex items-center justify-center gap-2 shadow-[0_4px_12px_rgba(0,0,0,0.35)]"

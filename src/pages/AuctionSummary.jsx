@@ -778,7 +778,7 @@ const AuctionSummary = () => {
                         {/* Footer */}
                         <div className="relative z-10 mt-5 pt-3 border-t border-white/10 flex items-center justify-between text-[8px] font-pixel uppercase tracking-widest text-slate-500">
                           <span>Verified by IPL Auction Simulation Engine</span>
-                          <span className="font-mono">iplauction.app</span>
+                          <span className="font-mono">iplauctionlive.com</span>
                         </div>
                       </div>
                     </div>
@@ -787,13 +787,13 @@ const AuctionSummary = () => {
                   {/* Option B: In-Feed Display Ads after Team 3 (idx === 2) and Team 7 (idx === 6) */}
                   {idx === 2 && (
                     <AuctionSummaryInFeedAd
-                      slot={import.meta.env.VITE_ADSENSE_LANDING_SLOT_1 || '6078587405'}
+                      slot={import.meta.env.VITE_ADSENSE_LANDING_SLOT_1 || ''}
                       key="infeed-ad-team-3"
                     />
                   )}
                   {idx === 6 && (
                     <AuctionSummaryInFeedAd
-                      slot={import.meta.env.VITE_ADSENSE_LANDING_SLOT_2 || '2911895830'}
+                      slot={import.meta.env.VITE_ADSENSE_LANDING_SLOT_2 || ''}
                       key="infeed-ad-team-7"
                     />
                   )}

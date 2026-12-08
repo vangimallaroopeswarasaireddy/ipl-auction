@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   verify-backend:
@@ -21,7 +22,7 @@ jobs:
       - run: npm test --prefix server
 
   verify-web:
-    name: Web Tests & Production Vite Build
+    name: Web Lint, Audit, Tests & Vite Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,12 +31,13 @@ jobs:
           node-version: "20"
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build
 
   verify-mobile:
-    name: Mobile TypeScript & Logic Checks
+    name: Mobile TypeScript, Unit Tests & Expo Bundle Export
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +49,12 @@ jobs:
       - run: npm ci --prefix mobile
       - run: npm run typecheck --prefix mobile
       - run: npm test --prefix mobile
+      - name: Verify Android & iOS Expo Bundles Compile
+        env:
+          CI: "1"
+          EXPO_NO_TELEMETRY: "1"
+          EXPO_OFFLINE: "1"
+        run: npm run export:all --prefix mobile
 
   docker-build-check:
     name: Verify Backend Docker Image Builds
@@ -61,3 +69,31 @@ jobs:
           file: server/Dockerfile
           push: false
           tags: ipl-auction-server:ci
+
+  deploy-preparation:
+    name: Production Release Gate (Requires Manual Approval)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    needs: [verify-backend, verify-web, verify-mobile, docker-build-check]
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - name: Build Production Web Artifact Ready for Approved Deploy
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          VITE_ADMIN_EMAIL: ${{ vars.VITE_ADMIN_EMAIL }}
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
+        run: npm run build
+      - name: Upload Verified Web Dist Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipl-auction-web-dist
+          path: dist/
+          retention-days: 7

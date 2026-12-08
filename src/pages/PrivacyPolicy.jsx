@@ -238,7 +238,7 @@ const PrivacyPolicy = () => {
                   If you have questions about this Privacy Policy or how we handle your data, please contact the engineering team at:
                 </p>
                 <p>
-                  <a href={`mailto:${import.meta.env.VITE_CONTACT_EMAIL || 'contact@iplauction.app'}`} className="text-blue-400 hover:text-blue-300 transition-colors">{import.meta.env.VITE_CONTACT_EMAIL || 'contact@iplauction.app'}</a>
+                  <a href={`mailto:${import.meta.env.VITE_CONTACT_EMAIL || 'contact@iplauctionlive.com'}`} className="text-blue-400 hover:text-blue-300 transition-colors">{import.meta.env.VITE_CONTACT_EMAIL || 'contact@iplauctionlive.com'}</a>
                 </p>
               </div>
             </section>

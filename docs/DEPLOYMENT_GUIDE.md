@@ -25,7 +25,7 @@
 
 ### Path B: Docker Compose + Caddy Auto-HTTPS (DigitalOcean `blr1` / VPS)
 ```bash
-git clone https://github.com/<YOUR_GITHUB_USERNAME>/ipl-auction.git
+git clone https://github.com/vangimallaroopeswarasaireddy/ipl-auction.git
 cd ipl-auction
 npm ci && npm run build
 docker compose --profile proxy up -d --build

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Star, Loader2 } from 'lucide-react';
 import { DEVELOPER } from '../../shared/branding.js';
 
-const GITHUB_REPO = import.meta.env.VITE_GITHUB_REPO || 'RoopeswaraSaiReddy/ipl-auction';
+const GITHUB_REPO = import.meta.env.VITE_GITHUB_REPO || 'vangimallaroopeswarasaireddy/ipl-auction';
 const GITHUB_URL =
   GITHUB_REPO.startsWith('http') ? GITHUB_REPO : `https://github.com/${GITHUB_REPO}`;
 const API_URL = `https://api.github.com/repos/${GITHUB_REPO.replace(/^https?:\/\/github\.com\//, '')}`;

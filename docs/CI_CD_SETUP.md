@@ -1,21 +1,23 @@
 # CI/CD Pipeline Setup (`ci-deploy.yml`)
 
-**Owner:** Vangimalla Roopeswara Sai Reddy
+**Owner:** Vangimalla Roopeswara Sai Reddy  
+**Repository:** `https://github.com/vangimallaroopeswarasaireddy/ipl-auction`
 
 ---
 
 ## 1. Automated Verification Workflow ([`.github/workflows/ci-deploy.yml`](../.github/workflows/ci-deploy.yml))
 
-Runs automatically on every `push` and `pull_request` to `main`:
+Runs automatically on every `push` and `pull_request` to `main`, and on manual `workflow_dispatch`:
 
-1. **`verify-backend`:** `npm ci --prefix server` -> `npm test --prefix server` (runs `backend.test.js` + `integrationSuite.test.js` covering RBAC, concurrency, constraints, and restart recovery).
-2. **`verify-web`:** `npm ci` -> `npm run lint` (`0` errors/warnings required) -> `npm test` (`143` automated tests) -> `npm run build` (`vite build`).
-3. **`verify-mobile`:** `npm ci --prefix mobile` -> `npm run typecheck --prefix mobile` (`tsc --noEmit`) -> `npm test --prefix mobile`.
-4. **`docker-build-check`:** Depends on `verify-backend` & `verify-web`; verifies `server/Dockerfile` compiles cleanly without pushing unapproved artifacts.
+1. **`verify-backend`:** `npm ci --prefix server` -> `npm test --prefix server` (`backend.test.js` + `integrationSuite.test.js`).
+2. **`verify-web`:** `npm ci` -> `npm audit --omit=dev --audit-level=high` -> `npm run lint` -> `npm test` (`143` tests) -> `npm run build` (`vite build`).
+3. **`verify-mobile`:** `npm ci --prefix mobile` -> `npm run typecheck --prefix mobile` -> `npm test --prefix mobile` -> `npm run export:all --prefix mobile` (offline Metro/Hermes compile check for Android & iOS).
+4. **`docker-build-check`:** Depends on `verify-backend` & `verify-web`; validates `server/Dockerfile` build without pushing.
+5. **`deploy-preparation` (Manual `workflow_dispatch` + GitHub `production` Environment Approval):** Runs only after all 4 verification jobs succeed and manual reviewer approval passes; packages `dist/` artifact cleanly for deployment using repository variables/secrets.
 
 ---
 
-## 2. Secret Management & Production Deployment Gate
+## 2. Secret & Variable Management
 
-- **No Secrets in Source:** Never hardcode `.env`, `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, or keystore passwords in source files or workflow YAML.
-- **GitHub Secrets / Cloud Secrets:** Add production deploy hooks (SSH deploy key, Render Deploy Hook URL, or EAS Token `EXPO_TOKEN`) strictly under **Repository Settings -> Secrets and variables -> Actions** and configure a GitHub `production` environment requiring manual reviewer approval before any deploy step triggers.
+- **Repository Variables (Non-Secret):** `VITE_API_URL`, `VITE_APP_URL`, `VITE_ADMIN_EMAIL`, `VITE_CONTACT_EMAIL`.
+- **GitHub Secrets (`Settings -> Secrets and variables -> Actions`):** Store `DEPLOY_WEBHOOK_URL` / `SSH_PRIVATE_KEY` / `EXPO_TOKEN` strictly in encrypted GitHub Secrets once cloud hosting is confirmed. Never place credentials in code or YAML files.

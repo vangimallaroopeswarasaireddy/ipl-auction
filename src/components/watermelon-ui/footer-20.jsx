@@ -204,7 +204,7 @@ export default function Footer20() {
               <ul className="flex flex-col gap-2.5">
                 <li>
                   <a
-                    href={import.meta.env.VITE_GITHUB_REPO ? (import.meta.env.VITE_GITHUB_REPO.startsWith('http') ? import.meta.env.VITE_GITHUB_REPO : `https://github.com/${import.meta.env.VITE_GITHUB_REPO}`) : 'https://github.com/RoopeswaraSaiReddy/ipl-auction'}
+                    href={import.meta.env.VITE_GITHUB_REPO ? (import.meta.env.VITE_GITHUB_REPO.startsWith('http') ? import.meta.env.VITE_GITHUB_REPO : `https://github.com/${import.meta.env.VITE_GITHUB_REPO}`) : 'https://github.com/vangimallaroopeswarasaireddy/ipl-auction'}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-[14px] text-gray-400 hover:text-white transition-colors group/git"

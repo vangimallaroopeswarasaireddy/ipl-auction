@@ -30,7 +30,7 @@ Record your `DATABASE_URL`. For managed cloud PostgreSQL, set `DATABASE_SSL=true
 ### Option B: Self-Hosted Ubuntu / Oracle Always-Free VPS with Auto-HTTPS (`Caddy`)
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ipl-auction.git
+git clone https://github.com/vangimallaroopeswarasaireddy/ipl-auction.git
 cd ipl-auction
 npm ci && npm run build
 
@@ -67,7 +67,7 @@ Deploy `dist/` to **Vercel**, **Cloudflare Pages**, **Render Static**, or serve 
   - `VITE_ADMIN_EMAIL=admin@iplauctionlive.com`
   - `VITE_CONTACT_EMAIL=contact@iplauctionlive.com`
   - `VITE_APP_URL=https://www.iplauctionlive.com`
-  - `VITE_GITHUB_REPO=YOUR_USERNAME/ipl-auction`
+  - `VITE_GITHUB_REPO=vangimallaroopeswarasaireddy/ipl-auction`
 
 ---
 
@@ -91,6 +91,6 @@ Follow [`docs/MOBILE_BUILD_GUIDE.md`](MOBILE_BUILD_GUIDE.md) to compile Android 
 3. **Transfer Git Remote Ownership:**
 
 ```bash
-git remote set-url origin https://github.com/YOUR_USERNAME/ipl-auction.git
+git remote set-url origin https://github.com/vangimallaroopeswarasaireddy/ipl-auction.git
 git status
 ```
