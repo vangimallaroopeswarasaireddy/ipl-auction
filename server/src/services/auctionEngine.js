@@ -276,11 +276,61 @@ export function createAuctionService({ db, config, logger, broadcaster, nowFn = 
     };
   }
 
-  async function getAuctionForRoute(roomId) {
+  const STAFF_READ_ROLES = ['super_admin', 'admin', 'moderator', 'analyst', 'support'];
+
+  function hasStaffReadRole(user) {
+    return Array.isArray(user?.roles) && user.roles.some((r) => STAFF_READ_ROLES.includes(r));
+  }
+
+  async function assertCanReadAuction(auction, user, { requireParticipantWhenStarted = true } = {}) {
+    if (!auction) throw new HttpError(404, 'Auction room not found', 'NOT_FOUND');
+
+    const bannedIds = Array.isArray(auction.settings?.bannedUserIds) ? auction.settings.bannedUserIds : [];
+    if (user?.id && bannedIds.includes(user.id)) {
+      throw new HttpError(403, 'You are banned from this auction room.', 'BANNED');
+    }
+
+    let participant = null;
+    if (user?.id) {
+      const pRes = await db.query(
+        `SELECT id, is_banned FROM auction_participants
+         WHERE auction_id = $1 AND user_id = $2 AND is_bot = FALSE
+         LIMIT 1`,
+        [auction.id, user.id]
+      );
+      participant = pRes.rows[0] || null;
+      if (participant?.is_banned) {
+        throw new HttpError(403, 'You are banned from this auction room.', 'BANNED');
+      }
+    }
+
+    if (auction.is_public === false) {
+      if (!user?.id) {
+        throw new HttpError(401, 'Authentication required to access this private auction room.', 'AUTH_REQUIRED');
+      }
+      if (requireParticipantWhenStarted && auction.status !== 'waiting') {
+        const isHostOrCreator =
+          auction.host_user_id === user.id || auction.created_by_user_id === user.id;
+        if (!isHostOrCreator && !participant && !hasStaffReadRole(user)) {
+          throw new HttpError(
+            403,
+            'This is a private auction room. Only participants can access it.',
+            'PRIVATE_ROOM'
+          );
+        }
+      }
+    }
+  }
+
+  async function getAuctionForRoute(roomId, { user = null, enforceAccess = false } = {}) {
     const now = nowFn();
     const aucRes = await db.query('SELECT * FROM auctions WHERE id = $1 LIMIT 1', [roomId]);
     const auction = aucRes.rows[0];
     if (!auction) return null;
+
+    if (enforceAccess) {
+      await assertCanReadAuction(auction, user);
+    }
 
     if (isWaitingExpiryDue(auction, now)) {
       await expireWaitingRoomIfDue(roomId, now).catch(() => {});
@@ -1527,6 +1577,18 @@ export function createAuctionService({ db, config, logger, broadcaster, nowFn = 
     const bannedIds = Array.isArray(auction.settings?.bannedUserIds) ? auction.settings.bannedUserIds : [];
     if (bannedIds.includes(user.id) || existing.rows[0]?.is_banned) {
       throw new HttpError(403, 'You have been kicked from this auction room and cannot rejoin.', 'BANNED');
+    }
+
+    if (auction.is_public === false && auction.status !== 'waiting') {
+      const isHostOrCreator =
+        auction.host_user_id === user.id || auction.created_by_user_id === user.id;
+      if (!isHostOrCreator && !existing.rows[0] && !hasStaffReadRole(user)) {
+        throw new HttpError(
+          403,
+          'This is a private auction room. Only participants can join once it has started.',
+          'PRIVATE_ROOM'
+        );
+      }
     }
 
     if (isWaitingExpiryDue(auction, now) && (await expireWaitingRoomIfDue(roomId, now))) {
@@ -2950,13 +3012,17 @@ export function createAuctionService({ db, config, logger, broadcaster, nowFn = 
     return { activeCount: activeRes.rows.length };
   }
 
-  async function getAiRating({ roomId }) {
+  async function getAiRating({ roomId, user = null, enforceAccess = false }) {
     const aucRes = await db.query(
-      `SELECT id, ai_analysis FROM auctions WHERE id = $1 LIMIT 1`,
+      `SELECT id, is_public, status, host_user_id, created_by_user_id, settings, ai_analysis
+       FROM auctions WHERE id = $1 LIMIT 1`,
       [roomId]
     );
     const row = aucRes.rows[0];
     if (!row) throw new HttpError(404, 'Auction room not found', 'NOT_FOUND');
+    if (enforceAccess) {
+      await assertCanReadAuction(row, user);
+    }
     const cached = row.ai_analysis && row.ai_analysis.winner ? row.ai_analysis : null;
     return { analysis: cached };
   }

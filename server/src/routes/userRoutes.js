@@ -329,6 +329,22 @@ export function createUserRoutes({ db, auth }) {
             `UPDATE audit_logs SET actor_user_id = NULL WHERE actor_user_id = $1`,
             [account.id]
           );
+          await client.query(
+            `UPDATE auctions
+             SET host_user_id = NULL,
+                 host_name = 'Deleted User',
+                 created_by_user_id = CASE WHEN created_by_user_id = $1 THEN NULL ELSE created_by_user_id END,
+                 host_offline_since = CASE WHEN status IN ('active', 'paused') THEN COALESCE(host_offline_since, NOW()) ELSE host_offline_since END,
+                 host_expires_at = CASE WHEN status IN ('active', 'paused') THEN NOW() ELSE host_expires_at END
+             WHERE host_user_id = $1`,
+            [account.id]
+          );
+          await client.query(
+            `UPDATE auctions
+             SET created_by_user_id = NULL
+             WHERE created_by_user_id = $1`,
+            [account.id]
+          );
           await client.query(`DELETE FROM password_reset_tokens WHERE user_id = $1`, [account.id]);
           await client.query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [account.id]);
           await client.query(`DELETE FROM push_tokens WHERE user_id = $1`, [account.id]);

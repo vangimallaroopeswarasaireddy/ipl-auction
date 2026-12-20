@@ -481,3 +481,249 @@ test('QA-API-01 (Phase 4): profile, logout, notifications, push tokens, leave, a
     await h.close();
   }
 });
+
+test('QA-SEC-06: host account deletion and direct SQL DELETE preserve hosted rooms (ON DELETE SET NULL)', async () => {
+  const h = await bootQaHarness();
+  try {
+    const hostReg = await h.api('/api/auth/register', {
+      method: 'POST',
+      body: { email: 'host-del@example.com', password: 'HostPassword123!', displayName: 'Temp Host' },
+    });
+    const player = await h.api('/api/auth/guest', { method: 'POST', body: { displayName: 'Stay Player' } });
+    assert.equal(hostReg.status, 201);
+    assert.equal(player.status, 201);
+
+    const created = await h.api('/api/auctions', {
+      method: 'POST',
+      token: hostReg.json.accessToken,
+      body: { auctionType: 'sprint5', teamId: 'MI', isPublic: true },
+    });
+    assert.equal(created.status, 201);
+    const roomId = created.json.auction.id;
+
+    const joined = await h.api(`/api/auctions/${roomId}/join`, {
+      method: 'POST',
+      token: player.json.accessToken,
+      body: { teamId: 'CSK' },
+    });
+    assert.equal(joined.status, 200);
+
+    const started = await h.api(`/api/auctions/${roomId}/start`, {
+      method: 'POST',
+      token: hostReg.json.accessToken,
+      body: {},
+    });
+    assert.equal(started.status, 200);
+
+    const bid = await h.api(`/api/auctions/${roomId}/bid`, {
+      method: 'POST',
+      token: player.json.accessToken,
+      body: { clientRequestId: 'qa-sec-06-bid' },
+    });
+    assert.equal(bid.status, 200);
+
+    const delRes = await h.api('/api/users/me', {
+      method: 'DELETE',
+      token: hostReg.json.accessToken,
+      body: { password: 'HostPassword123!' },
+    });
+    assert.equal(delRes.status, 200);
+
+    const aucRow = await h.db.query(
+      `SELECT id, host_user_id, created_by_user_id, host_name, host_expires_at FROM auctions WHERE id = $1 LIMIT 1`,
+      [roomId]
+    );
+    assert.equal(aucRow.rows.length, 1);
+    assert.equal(aucRow.rows[0].host_user_id, null);
+    assert.equal(aucRow.rows[0].created_by_user_id, null);
+    assert.equal(aucRow.rows[0].host_name, 'Deleted User');
+    assert.ok(aucRow.rows[0].host_expires_at);
+    assert.ok(new Date(aucRow.rows[0].host_expires_at).getTime() <= Date.now() + 5000);
+
+    const partRow = await h.db.query(
+      `SELECT COUNT(*)::int AS cnt FROM auction_participants WHERE auction_id = $1 AND team_id = 'CSK'`,
+      [roomId]
+    );
+    assert.equal(partRow.rows[0].cnt, 1);
+
+    const bidRow = await h.db.query(
+      `SELECT COUNT(*)::int AS cnt FROM bids WHERE auction_id = $1 AND client_request_id = 'qa-sec-06-bid'`,
+      [roomId]
+    );
+    assert.equal(bidRow.rows[0].cnt, 1);
+
+    // Direct SQL delete verifies migration 009 FK constraint (ON DELETE SET NULL).
+    const sqlHost = await h.api('/api/auth/guest', { method: 'POST', body: { displayName: 'SQL Host' } });
+    const sqlRoom = await h.api('/api/auctions', {
+      method: 'POST',
+      token: sqlHost.json.accessToken,
+      body: { auctionType: 'sprint5', teamId: 'RCB', isPublic: true },
+    });
+    assert.equal(sqlRoom.status, 201);
+    await h.db.query('DELETE FROM users WHERE id = $1', [sqlHost.json.user.id]);
+    const sqlAucRow = await h.db.query('SELECT host_user_id FROM auctions WHERE id = $1 LIMIT 1', [
+      sqlRoom.json.auction.id,
+    ]);
+    assert.equal(sqlAucRow.rows.length, 1);
+    assert.equal(sqlAucRow.rows[0].host_user_id, null);
+  } finally {
+    await h.close();
+  }
+});
+
+test('QA-SEC-07: private rooms enforce auth on read, code-only lobby join, participant ACL after start, and ban reads', async () => {
+  const h = await bootQaHarness();
+  try {
+    const adminLogin = await h.api('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'roopeswara.admin@iplauctionlive.com', password: 'StrongAdminPassword123!' },
+    });
+    const host = await h.api('/api/auth/guest', { method: 'POST', body: { displayName: 'Priv Host' } });
+    const friend = await h.api('/api/auth/guest', { method: 'POST', body: { displayName: 'Priv Friend' } });
+    const outsider = await h.api('/api/auth/guest', { method: 'POST', body: { displayName: 'Priv Outsider' } });
+
+    const created = await h.api('/api/auctions', {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: { auctionType: 'sprint5', teamId: 'MI', isPublic: false },
+    });
+    assert.equal(created.status, 201);
+    const roomId = created.json.auction.id;
+
+    // Unauthenticated access to private room is rejected.
+    const unauthGet = await h.api(`/api/auctions/${roomId}`);
+    assert.equal(unauthGet.status, 401);
+    const unauthAi = await h.api(`/api/auctions/${roomId}/ai-rating`);
+    assert.equal(unauthAi.status, 401);
+
+    // Waiting lobby remains accessible by room code for authenticated users.
+    const friendLobbyGet = await h.api(`/api/auctions/${roomId}`, { token: friend.json.accessToken });
+    assert.equal(friendLobbyGet.status, 200);
+    const friendJoin = await h.api(`/api/auctions/${roomId}/join`, {
+      method: 'POST',
+      token: friend.json.accessToken,
+      body: { teamId: 'CSK' },
+    });
+    assert.equal(friendJoin.status, 200);
+
+    // Start private auction -> outsiders are blocked across REST and WebSocket.
+    const started = await h.api(`/api/auctions/${roomId}/start`, {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: {},
+    });
+    assert.equal(started.status, 200);
+
+    const outGet = await h.api(`/api/auctions/${roomId}`, { token: outsider.json.accessToken });
+    assert.equal(outGet.status, 403);
+    assert.equal(outGet.json.code, 'PRIVATE_ROOM');
+
+    const outAi = await h.api(`/api/auctions/${roomId}/ai-rating`, { token: outsider.json.accessToken });
+    assert.equal(outAi.status, 403);
+
+    const outJoin = await h.api(`/api/auctions/${roomId}/join`, {
+      method: 'POST',
+      token: outsider.json.accessToken,
+      body: { teamId: 'RCB' },
+    });
+    assert.equal(outJoin.status, 403);
+
+    const outWs = await h.openWs(outsider.json.accessToken, roomId);
+    const deadline = Date.now() + 2000;
+    while (!outWs.getClosed() && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.equal(outWs.getClosed()?.code, 4003);
+    assert.ok(outWs.messages.some((m) => m.code === 'PRIVATE_ROOM'));
+
+    // Host, participant, and admin retain access.
+    assert.equal((await h.api(`/api/auctions/${roomId}`, { token: host.json.accessToken })).status, 200);
+    assert.equal((await h.api(`/api/auctions/${roomId}`, { token: friend.json.accessToken })).status, 200);
+    assert.equal((await h.api(`/api/auctions/${roomId}`, { token: adminLogin.json.accessToken })).status, 200);
+
+    // Banned user cannot read even a waiting room.
+    const banRoom = await h.api('/api/auctions', {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: { auctionType: 'sprint5', teamId: 'MI', isPublic: true },
+    });
+    const banRoomId = banRoom.json.auction.id;
+    await h.api(`/api/auctions/${banRoomId}/join`, {
+      method: 'POST',
+      token: outsider.json.accessToken,
+      body: { teamId: 'KKR' },
+    });
+    const kickRes = await h.api(`/api/auctions/${banRoomId}/kick`, {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: { userId: outsider.json.user.id },
+    });
+    assert.equal(kickRes.status, 200);
+    const bannedGet = await h.api(`/api/auctions/${banRoomId}`, { token: outsider.json.accessToken });
+    assert.equal(bannedGet.status, 403);
+    assert.equal(bannedGet.json.code, 'BANNED');
+  } finally {
+    await h.close();
+  }
+});
+
+test('QA-SEC-08: seedDatabase grants admin+super_admin on fresh DB and guards existing user promotion', async () => {
+  const freshDb = createMemDb();
+  const logger = createLogger({ silent: true });
+  try {
+    await runMigrations(freshDb, { logger });
+    const freshConfig = loadServerConfig({
+      NODE_ENV: 'test',
+      JWT_ACCESS_SECRET: 'seed_access_secret_key_for_verification_1234567890',
+      JWT_REFRESH_SECRET: 'seed_refresh_secret_key_for_verification_1234567890',
+      ADMIN_EMAIL: 'fresh-admin@example.com',
+      ADMIN_PASSWORD: 'StrongAdminPassword123!',
+    });
+    await seedDatabase(freshDb, { config: freshConfig, logger });
+    const freshRoles = await freshDb.query(
+      `SELECT ur.role_id FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE u.email = $1`,
+      ['fresh-admin@example.com']
+    );
+    assert.deepEqual(freshRoles.rows.map((r) => r.role_id).sort(), ['admin', 'super_admin']);
+  } finally {
+    await freshDb.end();
+  }
+
+  const guardedDb = createMemDb();
+  try {
+    await runMigrations(guardedDb, { logger });
+    await guardedDb.query(
+      `INSERT INTO users (id, email, password_hash, display_name, auth_provider, is_guest)
+       VALUES ($1, $2, $3, $4, 'local', FALSE)`,
+      ['usr_preexisting', 'admin-target@example.com', 'existing-hash', 'Regular User']
+    );
+    await guardedDb.query(`INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'user')`, ['usr_preexisting']);
+
+    const noPromoteConfig = loadServerConfig({
+      NODE_ENV: 'test',
+      JWT_ACCESS_SECRET: 'seed_access_secret_key_for_verification_1234567890',
+      JWT_REFRESH_SECRET: 'seed_refresh_secret_key_for_verification_1234567890',
+      ADMIN_EMAIL: 'admin-target@example.com',
+      ADMIN_PASSWORD: 'StrongAdminPassword123!',
+      ADMIN_ALLOW_PROMOTION: 'false',
+    });
+
+    // Full seed path must not silently promote an existing non-admin account.
+    await seedDatabase(guardedDb, { config: noPromoteConfig, logger });
+    let rolesRes = await guardedDb.query(`SELECT role_id FROM user_roles WHERE user_id = $1`, ['usr_preexisting']);
+    assert.deepEqual(rolesRes.rows.map((r) => r.role_id).sort(), ['user']);
+
+    // Fast path (catalog already seeded) must enforce the same guard.
+    await seedDatabase(guardedDb, { config: noPromoteConfig, logger });
+    rolesRes = await guardedDb.query(`SELECT role_id FROM user_roles WHERE user_id = $1`, ['usr_preexisting']);
+    assert.deepEqual(rolesRes.rows.map((r) => r.role_id).sort(), ['user']);
+
+    // Explicit opt-in promotes with both admin and super_admin.
+    const promoteConfig = { ...noPromoteConfig, allowAdminPromotion: true };
+    await seedDatabase(guardedDb, { config: promoteConfig, logger });
+    rolesRes = await guardedDb.query(`SELECT role_id FROM user_roles WHERE user_id = $1`, ['usr_preexisting']);
+    assert.deepEqual(rolesRes.rows.map((r) => r.role_id).sort(), ['admin', 'super_admin', 'user']);
+  } finally {
+    await guardedDb.end();
+  }
+});

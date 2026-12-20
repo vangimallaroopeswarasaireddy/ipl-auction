@@ -236,7 +236,10 @@ export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
     auth.optionalAuth,
     asyncHandler(async (req, res) => {
       const snap = auctionService.getAuctionForRoute
-        ? await auctionService.getAuctionForRoute(req.params.id)
+        ? await auctionService.getAuctionForRoute(req.params.id, {
+            user: req.user || null,
+            enforceAccess: true,
+          })
         : await (async () => {
             await auctionService.expireWaitingRoomIfDue?.(req.params.id).catch(() => {});
             await auctionService.settleOrAdvanceLot?.(req.params.id).catch(() => {});
@@ -451,7 +454,11 @@ export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
     '/auctions/:id/ai-rating',
     auth.optionalAuth,
     asyncHandler(async (req, res) => {
-      const out = await auctionService.getAiRating({ roomId: req.params.id });
+      const out = await auctionService.getAiRating({
+        roomId: req.params.id,
+        user: req.user || null,
+        enforceAccess: true,
+      });
       res.json(out);
     })
   );

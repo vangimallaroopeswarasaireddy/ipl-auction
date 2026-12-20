@@ -60,6 +60,7 @@ export function loadServerConfig(overrides = {}) {
     adminEmail: (env.ADMIN_EMAIL || 'admin@iplauctionlive.com').trim().toLowerCase(),
     adminPassword: env.ADMIN_PASSWORD || '',
     adminDisplayName: env.ADMIN_DISPLAY_NAME || 'Vangimalla Roopeswara Sai Reddy',
+    allowAdminPromotion: String(env.ADMIN_ALLOW_PROMOTION || '').toLowerCase() === 'true',
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS || 60_000),
     rateLimitMaxRequests: Number(env.RATE_LIMIT_MAX_REQUESTS || 180),
     authRateLimitMax: Number(env.AUTH_RATE_LIMIT_MAX || 25),

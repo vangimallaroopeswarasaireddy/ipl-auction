@@ -48,7 +48,10 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
     return () => closeHooks.delete(hook);
   }
 
-  async function checkRoomJoinEligibility(roomId, userId) {
+  const STAFF_WS_ROLES = ['super_admin', 'admin', 'moderator'];
+
+  async function checkRoomJoinEligibility(roomId, user) {
+    const userId = user?.id;
     if (!roomId || !userId) {
       return {
         ok: false,
@@ -60,7 +63,8 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
 
     try {
       const res = await db.query(
-        `SELECT a.id, a.status, a.settings, ap.is_banned
+        `SELECT a.id, a.status, a.is_public, a.host_user_id, a.created_by_user_id, a.settings,
+                ap.id AS participant_id, ap.is_banned
          FROM auctions a
          LEFT JOIN auction_participants ap
            ON ap.auction_id = a.id AND ap.user_id = $2 AND ap.is_bot = FALSE
@@ -105,6 +109,20 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
           roomStatus: row.status,
           error: 'This auction room was closed by the host.',
         };
+      }
+      if (row.is_public === false && row.status !== 'waiting') {
+        const isHostOrCreator =
+          row.host_user_id === userId || row.created_by_user_id === userId;
+        const isStaff =
+          Array.isArray(user?.roles) && user.roles.some((r) => STAFF_WS_ROLES.includes(r));
+        if (!isHostOrCreator && !row.participant_id && !isStaff) {
+          return {
+            ok: false,
+            closeCode: 4003,
+            code: 'PRIVATE_ROOM',
+            error: 'This is a private auction room. Only participants can connect.',
+          };
+        }
       }
       return { ok: true, auction: row };
     } catch {
@@ -160,7 +178,7 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
     const meta = clientMeta.get(ws);
     if (!meta || meta.closing || !roomId) return;
 
-    const eligibility = await checkRoomJoinEligibility(roomId, meta.user.id);
+    const eligibility = await checkRoomJoinEligibility(roomId, meta.user);
     if (meta.closing || ws.readyState !== 1) return;
     if (!eligibility.ok) {
       if (ws.readyState === 1) {

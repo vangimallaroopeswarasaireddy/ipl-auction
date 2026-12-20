@@ -38,6 +38,78 @@ async function runBatchInsert(client, rows, { table, columns, onConflictSql, jso
   }
 }
 
+async function ensureBootstrapAdmin(queryable, { config, logger = null }) {
+  if (!config.adminEmail || !config.adminPassword) return;
+
+  const existingRes = await queryable.query(
+    'SELECT id FROM users WHERE email = $1 LIMIT 1',
+    [config.adminEmail]
+  );
+  const existingUser = existingRes.rows[0];
+
+  if (!existingUser) {
+    const adminId = `usr_${crypto.randomUUID()}`;
+    const pwHash = await hashPassword(config.adminPassword);
+    await queryable.query(
+      `INSERT INTO users (id, email, password_hash, display_name, auth_provider, is_guest)
+       VALUES ($1, $2, $3, $4, 'local', FALSE)`,
+      [adminId, config.adminEmail, pwHash, config.adminDisplayName]
+    );
+    await queryable.query(
+      `INSERT INTO user_profiles (user_id, favorite_team_id, theme_preference)
+       VALUES ($1, 'MI', 'dark') ON CONFLICT DO NOTHING`,
+      [adminId]
+    );
+    await queryable.query(
+      `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'admin') ON CONFLICT DO NOTHING`,
+      [adminId]
+    );
+    await queryable.query(
+      `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'super_admin') ON CONFLICT DO NOTHING`,
+      [adminId]
+    );
+    return;
+  }
+
+  const rolesRes = await queryable.query(
+    'SELECT role_id FROM user_roles WHERE user_id = $1',
+    [existingUser.id]
+  );
+  const existingRoles = rolesRes.rows.map((r) => r.role_id);
+  const alreadyPrivileged =
+    existingRoles.includes('admin') || existingRoles.includes('super_admin');
+
+  if (alreadyPrivileged) {
+    if (config.allowAdminPromotion && !existingRoles.includes('super_admin')) {
+      await queryable.query(
+        `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'super_admin') ON CONFLICT DO NOTHING`,
+        [existingUser.id]
+      );
+    }
+    return;
+  }
+
+  if (!config.allowAdminPromotion) {
+    logger?.warn(
+      'Skipped promoting existing user matching ADMIN_EMAIL because ADMIN_ALLOW_PROMOTION is not true',
+      { email: config.adminEmail }
+    );
+    return;
+  }
+
+  await queryable.query(
+    `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'admin') ON CONFLICT DO NOTHING`,
+    [existingUser.id]
+  );
+  await queryable.query(
+    `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'super_admin') ON CONFLICT DO NOTHING`,
+    [existingUser.id]
+  );
+  logger?.info('Promoted existing user matching ADMIN_EMAIL (ADMIN_ALLOW_PROMOTION=true)', {
+    email: config.adminEmail,
+  });
+}
+
 export async function seedDatabase(db, { config = loadServerConfig(), logger = null, force = false } = {}) {
   const forceSeed =
     force ||
@@ -56,40 +128,7 @@ export async function seedDatabase(db, { config = loadServerConfig(), logger = n
       (statCnt.rows[0]?.cnt || 0) >= IPL_PLAYERS.length;
 
     if (catalogAlreadySeeded) {
-      if (config.adminEmail && config.adminPassword) {
-        const existingAdmin = await db.query(
-          `SELECT u.id, ur.role_id
-           FROM users u
-           LEFT JOIN user_roles ur ON ur.user_id = u.id AND ur.role_id = 'admin'
-           WHERE u.email = $1
-           LIMIT 1`,
-          [config.adminEmail]
-        );
-        const row = existingAdmin.rows[0];
-        if (!row) {
-          const adminId = `usr_${crypto.randomUUID()}`;
-          const pwHash = await hashPassword(config.adminPassword);
-          await db.query(
-            `INSERT INTO users (id, email, password_hash, display_name, auth_provider, is_guest)
-             VALUES ($1, $2, $3, $4, 'local', FALSE)`,
-            [adminId, config.adminEmail, pwHash, config.adminDisplayName]
-          );
-          await db.query(
-            `INSERT INTO user_profiles (user_id, favorite_team_id, theme_preference)
-             VALUES ($1, 'MI', 'dark') ON CONFLICT DO NOTHING`,
-            [adminId]
-          );
-          await db.query(
-            `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'admin') ON CONFLICT DO NOTHING`,
-            [adminId]
-          );
-        } else if (!row.role_id) {
-          await db.query(
-            `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'admin') ON CONFLICT DO NOTHING`,
-            [row.id]
-          );
-        }
-      }
+      await ensureBootstrapAdmin(db, { config, logger });
       logger?.info('Database seed skipped (baseline catalog already present)', {
         teams: teamCnt.rows[0]?.cnt || 0,
         players: playerCnt.rows[0]?.cnt || 0,
@@ -240,37 +279,7 @@ export async function seedDatabase(db, { config = loadServerConfig(), logger = n
     });
 
     // 3. Optional Bootstrap Admin Account (when ADMIN_PASSWORD is supplied)
-    if (config.adminEmail && config.adminPassword) {
-      const existingAdmin = await client.query(
-        'SELECT id FROM users WHERE email = $1',
-        [config.adminEmail]
-      );
-      let adminId = existingAdmin.rows[0]?.id;
-      if (!adminId) {
-        adminId = `usr_${crypto.randomUUID()}`;
-        const pwHash = await hashPassword(config.adminPassword);
-        await client.query(
-          `INSERT INTO users (id, email, password_hash, display_name, auth_provider, is_guest)
-           VALUES ($1, $2, $3, $4, 'local', FALSE)`,
-          [adminId, config.adminEmail, pwHash, config.adminDisplayName]
-        );
-        await client.query(
-          `INSERT INTO user_profiles (user_id, favorite_team_id, theme_preference)
-           VALUES ($1, 'MI', 'dark') ON CONFLICT DO NOTHING`,
-          [adminId]
-        );
-      }
-      await client.query(
-        `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'admin')
-         ON CONFLICT DO NOTHING`,
-        [adminId]
-      );
-      await client.query(
-        `INSERT INTO user_roles (user_id, role_id) VALUES ($1, 'super_admin')
-         ON CONFLICT DO NOTHING`,
-        [adminId]
-      );
-    }
+    await ensureBootstrapAdmin(client, { config, logger });
   });
 
   logger?.info('Database seed completed', {

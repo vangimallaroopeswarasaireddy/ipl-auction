@@ -369,7 +369,7 @@ test('active auction safety: F5 grace avoids spurious pause, unattended/creator 
     let hostWs = await openRoomWs(srv.wsBaseUrl, creator.json.accessToken, roomId);
     let bidderWs = await openRoomWs(srv.wsBaseUrl, bidder.json.accessToken, roomId);
     await waitFor(async () => {
-      const s = await srv.api(`/api/auctions/${roomId}`);
+      const s = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
       return s.json.auction.connected_humans_count === 2;
     });
 
@@ -394,17 +394,17 @@ test('active auction safety: F5 grace avoids spurious pause, unattended/creator 
     // 1. Browser F5 refresh (< 4s grace): bidder closes tab -> enters RECONNECTING, auction stays ACTIVE!
     bidderWs.ws.close();
     await waitFor(async () => {
-      const s = await srv.api(`/api/auctions/${roomId}`);
+      const s = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
       return s.json.participants.find((p) => p.team_id === 'CSK')?.presence_status === 'reconnecting';
     });
-    let snap = await srv.api(`/api/auctions/${roomId}`);
+    let snap = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
     assert.equal(snap.json.auction.status, 'active');
 
     // Reconnect within 4s grace -> returns ONLINE cleanly without pause
     fakeNow += 1500;
     bidderWs = await openRoomWs(srv.wsBaseUrl, bidder.json.accessToken, roomId);
     await waitFor(async () => {
-      const s = await srv.api(`/api/auctions/${roomId}`);
+      const s = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
       return s.json.participants.find((p) => p.team_id === 'CSK')?.presence_status === 'online';
     });
 
@@ -412,13 +412,13 @@ test('active auction safety: F5 grace avoids spurious pause, unattended/creator 
     hostWs.ws.close();
     bidderWs.ws.close();
     await waitFor(async () => {
-      const s = await srv.api(`/api/auctions/${roomId}`);
+      const s = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
       return s.json.participants.every((p) => p.presence_status === 'reconnecting');
     });
 
     fakeNow += 5000;
     await srv.auctionService.sweepRoomLifecycles();
-    snap = await srv.api(`/api/auctions/${roomId}`);
+    snap = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
     assert.equal(snap.json.auction.status, 'paused');
     assert.equal(snap.json.auction.pause_reason, 'all_participants_offline');
     assert.equal(snap.json.auction.live_state.status, 'paused');
@@ -428,7 +428,7 @@ test('active auction safety: F5 grace avoids spurious pause, unattended/creator 
     // Even after 15 minutes paused, live auction MUST NOT be destroyed/expired!
     fakeNow += 15 * 60 * 1000;
     await srv.auctionService.sweepRoomLifecycles();
-    snap = await srv.api(`/api/auctions/${roomId}`);
+    snap = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
     assert.equal(snap.json.auction.status, 'paused');
 
     // After 15m, clients refresh their JWT tokens cleanly before reconnecting
@@ -449,7 +449,7 @@ test('active auction safety: F5 grace avoids spurious pause, unattended/creator 
     hostWs = await openRoomWs(srv.wsBaseUrl, creator.json.accessToken, roomId);
     bidderWs = await openRoomWs(srv.wsBaseUrl, bidder.json.accessToken, roomId);
     await waitFor(async () => {
-      const s = await srv.api(`/api/auctions/${roomId}`);
+      const s = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
       return s.json.auction.connected_humans_count === 2;
     });
 
@@ -467,13 +467,13 @@ test('active auction safety: F5 grace avoids spurious pause, unattended/creator 
     // 3. Creator disconnects alone during ACTIVE auction -> immediately auto-pauses once offline!
     hostWs.ws.close();
     await waitFor(async () => {
-      const s = await srv.api(`/api/auctions/${roomId}`);
+      const s = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
       return s.json.participants.find((p) => p.team_id === 'MI')?.presence_status === 'reconnecting';
     });
     fakeNow += 5000;
     await srv.auctionService.sweepRoomLifecycles();
 
-    snap = await srv.api(`/api/auctions/${roomId}`);
+    snap = await srv.api(`/api/auctions/${roomId}`, { token: creator.json.accessToken });
     assert.equal(snap.json.auction.status, 'paused');
     assert.equal(snap.json.auction.pause_reason, 'creator_offline');
     assert.equal(snap.json.participants.find((p) => p.team_id === 'CSK').is_online, true);
@@ -556,7 +556,7 @@ test('heartbeat timeout, stale WebSocket cleanup, expired JWT termination (4001)
     const hostWs = await openRoomWs(srv1.wsBaseUrl, host.json.accessToken, roomId);
     const shortWs = await openRoomWs(srv1.wsBaseUrl, shortJwt, roomId);
     await waitFor(async () => {
-      const s = await srv1.api(`/api/auctions/${roomId}`);
+      const s = await srv1.api(`/api/auctions/${roomId}`, { token: host.json.accessToken });
       return s.json.auction.connected_humans_count === 2;
     });
 
@@ -567,7 +567,7 @@ test('heartbeat timeout, stale WebSocket cleanup, expired JWT termination (4001)
     await waitFor(() => shortWs.closeInfo.closed);
     assert.equal(shortWs.closeInfo.code, 4001);
 
-    let snap = await srv1.api(`/api/auctions/${roomId}`);
+    let snap = await srv1.api(`/api/auctions/${roomId}`, { token: host.json.accessToken });
     assert.equal(snap.json.participants.find((p) => p.team_id === 'RR').presence_status, 'offline');
     assert.equal(snap.json.participants.find((p) => p.team_id === 'MI').presence_status, 'online');
 
@@ -577,7 +577,7 @@ test('heartbeat timeout, stale WebSocket cleanup, expired JWT termination (4001)
     await srv1.wsHub.runHeartbeatCheck();
     await waitFor(() => hostWs.closeInfo.closed);
 
-    snap = await srv1.api(`/api/auctions/${roomId}`);
+    snap = await srv1.api(`/api/auctions/${roomId}`, { token: host.json.accessToken });
     assert.equal(snap.json.participants.find((p) => p.team_id === 'MI').presence_status, 'offline');
 
     // Simulate ungraceful crash leaving a zombie 'online' row & expired lease in DB
@@ -598,7 +598,7 @@ test('heartbeat timeout, stale WebSocket cleanup, expired JWT termination (4001)
     });
     await srv2.auctionService.reconcileOnStartup();
 
-    const reconciledSnap = await srv2.api(`/api/auctions/${roomId}`);
+    const reconciledSnap = await srv2.api(`/api/auctions/${roomId}`, { token: host.json.accessToken });
     assert.equal(reconciledSnap.json.participants.find((p) => p.team_id === 'MI').is_online, false);
     assert.equal(reconciledSnap.json.participants.find((p) => p.team_id === 'MI').presence_status, 'offline');
   } finally {
