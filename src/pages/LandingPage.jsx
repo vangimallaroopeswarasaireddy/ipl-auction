@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth, formatAuthError } from "../contexts/AuthContext";
 import { useAuction } from "../contexts/AuctionContext";
@@ -9,9 +9,9 @@ import {
 import {
   fetchUserHistory,
   deleteUserHistoryEntry,
-  deleteAuctionRecord,
   getPublicRooms,
   fetchPlatformStats,
+  subscribePlatformActivityStream,
 } from "../lib/directoryApi";
 import { generateRoomCode, normalizeRoomCode, generateSoloRoomCode } from "../lib/roomCodes";
 import {
@@ -25,8 +25,7 @@ import {
   setPreferredServer,
   withServerParam,
 } from "../lib/auctionServers";
-import { localAuctionReducer, saveLocalSoloRoom, listLocalSoloRooms, deleteLocalSoloRoom } from "../lib/localAuctionEngine";
-import { IPL_PLAYERS } from "../data/players";
+import { saveLocalSoloRoom, listLocalSoloRooms, deleteLocalSoloRoom } from "../lib/localSoloStore";
 import { TEAMS } from "../data/teams";
 import {
   Zap,
@@ -49,22 +48,20 @@ import {
   Plus,
   Cloud,
   Shield,
-  Mail,
-  Lock,
-  User as UserIcon,
 } from "lucide-react";
-import { calculateCustomTeamState } from "../data/retentions";
+import { Button, Input, Switch } from "glisse";
 import Navbar from "../components/Navbar";
 import ConfirmDialog from "../components/ConfirmDialog";
 import AuctionActivityFeed from "../components/AuctionActivityFeed";
 import Footer from "../components/Footer";
-import CommunitySection from "../components/community/CommunitySection";
-import CommunityBanner from "../components/community/CommunityBanner";
 import ServerSwitcher from "../components/ServerSwitcher";
+
+const CommunitySection = lazy(() => import("../components/community/CommunitySection"));
 import PageBackground from "../components/PageBackground";
 import PanelSurface from "../components/PanelSurface";
 import { AuctionMobileBannerAd } from "../components/AdSlot";
 import OnboardingQuickGuide from "../components/OnboardingQuickGuide";
+import GoogleSignInButton from "../components/GoogleSignInButton";
 import useDocumentTitle from "../hooks/useDocumentTitle";
 import {
   computeTeamSpent,
@@ -76,7 +73,7 @@ import {
 } from "../lib/auctionDisplay";
 
 /** Device-local solo saves shaped like the cloud history rows. */
-const buildLocalHistorySessions = (userId) =>
+const buildLocalHistorySessions = (userId, playersMap = null) =>
   listLocalSoloRooms()
     .filter(({ state }) => {
       if (!state || !state.id) return false;
@@ -98,14 +95,14 @@ const buildLocalHistorySessions = (userId) =>
       const squad = (humanTeam?.squad || [])
         .map((entry) => {
           const pid = typeof entry === "string" ? entry : entry.id;
-          const info = IPL_PLAYERS.find((p) => p.id === pid);
+          const info = playersMap ? playersMap.get(pid) : null;
           return {
             id: pid,
-            name: info?.name || pid,
-            role: info?.role || "Player",
-            image: info?.image || "",
-            country: info?.country,
-            type: info?.type,
+            name: info?.name || entry?.name || pid,
+            role: info?.role || entry?.role || "Player",
+            image: info?.image || entry?.image || "",
+            country: info?.country || entry?.country,
+            type: info?.type || entry?.type,
             bid: typeof entry === "string" ? null : (entry.bid ?? null),
           };
         })
@@ -160,11 +157,11 @@ const AUCTION_MODE_CONFIG = [
     id: "mini",
     title: "Mini 2027",
     mobileTitle: "IPL 2027 Mini",
-    tag: "OFFICIAL",
+    tag: "2027 RETENTIONS",
     icon: Shield,
     format: "106 Pool",
     budget: "₹130 Cr Cap",
-    badgeLabel: "Official Retentions & Open Pool",
+    badgeLabel: "2027 Retentions & Open Pool",
     summaryTitle: (team, purse) => `${team} 2027 Starting Purse: ₹${purse} Cr`,
     summarySubtitle: (retainedCount) =>
       `${retainedCount} Retained • ${25 - retainedCount} Open Slots • Max 8 Overseas • ₹130 Cr Cap`,
@@ -231,10 +228,32 @@ const LandingPage = () => {
 
   const [selectedTeam, setSelectedTeam] = useState("MI");
   const [activeTab, setActiveTab] = useState("new");
-  const [auctionType, setAuctionType] = useState("mega"); 
+  const [auctionType, setAuctionType] = useState("mega");
+  const [retentionsCalc, setRetentionsCalc] = useState(null);
+  const lazyPlayersRef = useRef([]);
+  const lazyPlayersMapRef = useRef(null);
+
+  useEffect(() => {
+    if (auctionType !== "mini" || retentionsCalc) return;
+    let active = true;
+    import("../data/retentions")
+      .then((m) => {
+        if (active && m?.calculateCustomTeamState) {
+          setRetentionsCalc(() => m.calculateCustomTeamState);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [auctionType, retentionsCalc]);
+
   const miniTeamState = useMemo(() => {
-    return calculateCustomTeamState(selectedTeam);
-  }, [selectedTeam]); 
+    if (auctionType !== "mini" || !retentionsCalc) {
+      return { remainingPurse: 130, totalSpent: 0, retentionDeduction: 0, retainedSquad: [], releasedPlayers: [] };
+    }
+    return retentionsCalc(selectedTeam);
+  }, [auctionType, retentionsCalc, selectedTeam]); 
   const [playSolo, setPlaySolo] = useState(false);
   const [isPublicRoom, setIsPublicRoom] = useState(true);
   const [roomCode, setRoomCode] = useState("");
@@ -302,11 +321,19 @@ const LandingPage = () => {
     ).length;
   }, [publicRooms, selectedServer]);
 
-  // Aggregated platform stats (zero row egress — HEAD count query only)
+  // Aggregated platform stats & live activity feed
   const [auctionStats, setAuctionStats] = useState({
     activeCount: 0,
-    totalRecent: 0,
+    liveAuctionsCount: 0,
+    waitingRoomsCount: 0,
+    pausedAuctionsCount: 0,
+    connectedClients: 0,
+    totalCount: 0,
+    recentSignings: [],
+    liveFeed: [],
   });
+  const [streamStatus, setStreamStatus] = useState("connecting");
+  const lastWaitingCountRef = useRef(null);
 
   // History state
   const [historyData, setHistoryData] = useState([]);
@@ -317,15 +344,6 @@ const LandingPage = () => {
 
   const [isGuestMode, setIsGuestMode] = useState(false);
   const [guestName, setGuestName] = useState("");
-  const [isEmailMode, setIsEmailMode] = useState(false);
-  const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [isForgotMode, setIsForgotMode] = useState(false);
-  const [resetStep, setResetStep] = useState("request");
-  const [resetCode, setResetCode] = useState("");
-  const [newResetPassword, setNewResetPassword] = useState("");
-  const [authName, setAuthName] = useState("");
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
 
   useEffect(() => {
@@ -337,14 +355,17 @@ const LandingPage = () => {
         10,
       );
       const rem = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
-      setCooldownRemaining(rem);
+      setCooldownRemaining((prev) => (prev === rem ? prev : rem));
+      return rem;
     };
-    checkCooldown();
-    const interval = setInterval(checkCooldown, 1000);
+    if (checkCooldown() <= 0) return undefined;
+    const interval = setInterval(() => {
+      if (checkCooldown() <= 0) clearInterval(interval);
+    }, 1000);
     return () => clearInterval(interval);
   }, []);
 
-  const { user, loginAsGuest, loginWithEmail, registerWithEmail, forgotPassword, resetPassword, logout } = useAuth();
+  const { user, loginWithGoogle, loginAsGuest, logout } = useAuth();
   const { createRoom, joinRoomDb } = useAuction();
   const navigate = useNavigate();
 
@@ -375,8 +396,7 @@ const LandingPage = () => {
     try {
       const rooms = await getPublicRooms(force);
       setPublicRooms(rooms || []);
-      // Sync activeCount without firing an extra request (reads from consolidated cache)
-      const stats = await fetchPlatformStats(false);
+      const stats = await fetchPlatformStats(force);
       if (stats?.activeCount !== undefined) {
         setAuctionStats(stats);
       }
@@ -389,7 +409,45 @@ const LandingPage = () => {
   }, []);
 
   useEffect(() => {
-    fetchPublicRoomsList();
+    fetchPublicRoomsList(true);
+
+    const unsubscribeStream = subscribePlatformActivityStream({
+      onStatusChange: (status) => {
+        setStreamStatus(status);
+      },
+      onStats: (stats) => {
+        setAuctionStats(stats);
+        if (typeof stats?.waitingRoomsCount === "number") {
+          if (
+            lastWaitingCountRef.current !== null &&
+            lastWaitingCountRef.current !== stats.waitingRoomsCount
+          ) {
+            getPublicRooms(true)
+              .then((rooms) => setPublicRooms(rooms || []))
+              .catch(() => {});
+          }
+          lastWaitingCountRef.current = stats.waitingRoomsCount;
+        }
+      },
+    });
+
+    const interval = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      fetchPlatformStats(true)
+        .then((stats) => {
+          if (stats?.activeCount !== undefined) {
+            setAuctionStats(stats);
+          }
+        })
+        .catch(() => {});
+    }, 30_000);
+
+    return () => {
+      unsubscribeStream();
+      window.clearInterval(interval);
+    };
   }, [fetchPublicRoomsList]);
 
   const handleJoinPublicRoom = async (room) => {
@@ -407,6 +465,10 @@ const LandingPage = () => {
       navigate(withServerParam(`/lobby/${room.id}`, actualServer));
     } catch (err) {
       console.error("[public-rooms] Failed to join:", err);
+      if (err?.status === 410 || err?.code === "ROOM_EXPIRED" || err?.code === "ROOM_CANCELLED") {
+        setPublicRooms((prev) => prev.filter((r) => r.id !== room.id));
+        fetchPublicRoomsList(true);
+      }
       setError(err.message || "Failed to join room. It might be full or closed.");
       setTimeout(() => setError(""), 4000);
       setIsSubmitting(false);
@@ -417,19 +479,35 @@ const LandingPage = () => {
   const historyRequestRef = useRef(false);
   const historyCacheRef = useRef(new Map());
 
+  const ensureLazyPlayers = useCallback(async () => {
+    if (lazyPlayersMapRef.current) return lazyPlayersMapRef.current;
+    const mod = await import("../data/players");
+    const list = mod?.IPL_PLAYERS || [];
+    lazyPlayersRef.current = list;
+    const map = new Map(list.map((p) => [p.id, p]));
+    lazyPlayersMapRef.current = map;
+    return map;
+  }, []);
+
   const fetchHistory = useCallback(async (force = false) => {
     const userId = user?.uid;
-    const localSessions = buildLocalHistorySessions(userId);
+    let pMap = lazyPlayersMapRef.current;
+    const initialLocal = buildLocalHistorySessions(userId, pMap);
 
     if (!userId) {
-      setHistoryData(localSessions);
+      setHistoryData(initialLocal);
       setHistoryError(null);
+      if (initialLocal.some((s) => (s.squad || []).length > 0) && !pMap) {
+        ensureLazyPlayers()
+          .then((loadedMap) => setHistoryData(buildLocalHistorySessions(userId, loadedMap)))
+          .catch(() => {});
+      }
       return;
     }
 
     const cached = historyCacheRef.current.get(userId);
     if (!force && cached && Date.now() - cached.timestamp < 45000) {
-      setHistoryData(mergeHistorySessions(localSessions, cached.data));
+      setHistoryData(mergeHistorySessions(initialLocal, cached.data));
       return;
     }
 
@@ -441,6 +519,13 @@ const LandingPage = () => {
     setHistoryError(null);
     try {
       const serverHistory = await fetchUserHistory(userId);
+      const hasAnySquad =
+        initialLocal.some((s) => (s.squad || []).length > 0) ||
+        (serverHistory || []).some((t) => Array.isArray(t.squad) && t.squad.length > 0);
+      if (hasAnySquad && !pMap) {
+        pMap = await ensureLazyPlayers().catch(() => null);
+      }
+      const localSessions = pMap ? buildLocalHistorySessions(userId, pMap) : initialLocal;
       const sessions = (serverHistory || []).map((t) => {
         return {
           id: t.id,
@@ -458,14 +543,14 @@ const LandingPage = () => {
             .map((s) => {
               const pid = typeof s === "string" ? s : s.id;
               const bid = typeof s === "string" ? null : (s.bid ?? null);
-              const playerInfo = IPL_PLAYERS.find((p) => p.id === pid);
+              const playerInfo = pMap ? pMap.get(pid) : null;
               return {
                 id: pid,
-                name: playerInfo?.name || pid,
-                role: playerInfo?.role || "Player",
-                image: playerInfo?.image || "",
-                country: playerInfo?.country,
-                type: playerInfo?.type,
+                name: playerInfo?.name || s?.name || pid,
+                role: playerInfo?.role || s?.role || "Player",
+                image: playerInfo?.image || s?.image || "",
+                country: playerInfo?.country || s?.country,
+                type: playerInfo?.type || s?.type,
                 bid,
               };
             })
@@ -485,12 +570,12 @@ const LandingPage = () => {
     } catch (err) {
       console.error("[history] Failed to fetch session history:", err);
       setHistoryError("Could not load history. Showing offline sessions.");
-      setHistoryData(localSessions);
+      setHistoryData(initialLocal);
     } finally {
       historyRequestRef.current = false;
       setHistoryLoading(false);
     }
-  }, [user?.uid]);
+  }, [ensureLazyPlayers, user?.uid]);
 
   useEffect(() => {
     // Load once on mount or when user changes.
@@ -533,10 +618,8 @@ const LandingPage = () => {
     try {
       if (isSessionLocal(session)) {
         deleteLocalSoloRoom(roomId);
-        await deleteAuctionRecord(roomId);
       } else {
         await deleteUserHistoryEntry(teamDocId);
-        await deleteAuctionRecord(roomId);
       }
     } catch (err) {
       console.error("[history] Failed to delete auction session", err);
@@ -550,86 +633,43 @@ const LandingPage = () => {
 
   const handleGuestSignIn = async (e) => {
     e.preventDefault();
-    if (!guestName.trim()) {
-      setError("Please enter a name");
+    const cleanName = guestName.trim();
+    if (cleanName.length < 2) {
+      setError("Enter at least 2 characters for your manager name.");
       return;
     }
-    setIsSubmitting(true);
-    try {
-      await loginAsGuest(guestName.trim());
-      setIsSubmitting(false);
-    } catch {
-      setError("Guest login failed. Ensure Anonymous Auth is enabled.");
-      setTimeout(() => setError(""), 3000);
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleEmailAuth = async (e) => {
-    e.preventDefault();
-    if (!authEmail.trim() || !authPassword) {
-      setError("Please enter your email and password.");
-      return;
-    }
-    if (isRegisterMode && !authName.trim()) {
-      setError("Please enter a manager name.");
-      return;
-    }
-    setIsSubmitting(true);
     setError("");
+    setIsSubmitting(true);
     try {
-      if (isRegisterMode) {
-        await registerWithEmail(authName.trim(), authEmail.trim(), authPassword);
-      } else {
-        await loginWithEmail(authEmail.trim(), authPassword);
-      }
-      setIsSubmitting(false);
+      await loginAsGuest(cleanName);
     } catch (authErr) {
       setError(formatAuthError(authErr));
-      setTimeout(() => setError(""), 5000);
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleForgotPasswordSubmit = async (e) => {
-    e.preventDefault();
-    if (!authEmail.trim()) {
-      setError("Please enter your account email address.");
-      return;
-    }
-    setIsSubmitting(true);
-    setError("");
-    setNotice("");
-    try {
-      if (resetStep === "request") {
-        const res = await forgotPassword(authEmail.trim());
-        if (res?.devResetToken) {
-          setResetCode(res.devResetToken);
-          setNotice(`Reset code generated (local dev mode): ${res.devResetToken}`);
-        } else {
-          setNotice(res?.message || "Enter the 8-character reset code from your administrator or email.");
-        }
-        setResetStep("confirm");
-      } else {
-        if (!resetCode.trim() || newResetPassword.length < 6) {
-          setError("Enter the reset code and a new password (6+ characters).");
-          setIsSubmitting(false);
-          return;
-        }
-        await resetPassword(authEmail.trim(), resetCode.trim(), newResetPassword);
-        setNotice("Password updated. Sign in with your new password.");
-        setIsForgotMode(false);
-        setResetStep("request");
-        setResetCode("");
-        setNewResetPassword("");
-        setAuthPassword("");
-      }
-    } catch (resetErr) {
-      setError(formatAuthError(resetErr));
+      setTimeout(() => setError(""), 4000);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const handleGoogleSignIn = useCallback(
+    async (credential) => {
+      setIsSubmitting(true);
+      setError("");
+      try {
+        await loginWithGoogle(credential);
+      } catch (authErr) {
+        setError(formatAuthError(authErr));
+        setTimeout(() => setError(""), 5000);
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [loginWithGoogle],
+  );
+
+  const handleGoogleError = useCallback((googleError) => {
+    setError(formatAuthError(googleError));
+    setTimeout(() => setError(""), 5000);
+  }, []);
 
   const handleStartSoloAuction = async (e) => {
     e.preventDefault();
@@ -642,17 +682,19 @@ const LandingPage = () => {
 
       const roomId = generateSoloRoomCode();
       const displayName = user.displayName || "Manager";
+      const { localAuctionReducer } = await import("../lib/localAuctionEngine");
       const initialState = localAuctionReducer(null, {
         type: "INIT_AUCTION",
         roomId,
         humanUser: { uid: user.uid, displayName, team: selectedTeam },
         auctionType,
+        initialStatus: "waiting",
         settings: { bidTimer: 10 },
         bidTimer: 10,
       });
 
       saveLocalSoloRoom(initialState);
-      navigate(withServerParam(`/auction/${roomId}`, SERVER_LOCAL));
+      navigate(withServerParam(`/lobby/${roomId}`, SERVER_LOCAL));
     } catch (err) {
       console.error("[solo] Failed to launch solo auction", err);
       setError("Failed to start solo auction. Please try again.");
@@ -724,24 +766,23 @@ const LandingPage = () => {
     }
   };
 
-  // ─── Not Signed In: Show Google / Email / Guest Login ───
+  // ─── Not Signed In: Show Google / Guest Login ───
   if (!user) {
     return (
       <div className="relative min-h-screen bg-transparent flex flex-col font-sans text-white overflow-x-clip">
         <PageBackground />
 
         <div className="relative z-50 w-full">
-          <CommunityBanner />
           <Navbar />
         </div>
-        <main className="relative w-full flex-1 flex flex-col items-center justify-start pt-6 sm:pt-8 px-3 sm:px-4 z-10 pb-20 sm:pb-32">
+        <main id="main-content" className="relative w-full flex-1 flex flex-col items-center justify-start pt-6 sm:pt-8 px-3 sm:px-4 z-10 pb-20 sm:pb-32">
 
         <div className="text-center mb-3 sm:mb-4 z-10 relative max-w-2xl px-2 sm:px-4 mt-1 sm:mt-2">
           <h1 className="sr-only">
             IPL Auction - Real-Time Multi-Platform Cricket Auction Simulator
           </h1>
 
-          <div className="text-[clamp(1.25rem,2.8vw,2.35rem)] font-pixel leading-none text-balance bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/60">
+          <div className="hero-eyebrow-gradient text-[clamp(1.25rem,2.8vw,2.35rem)] font-pixel leading-none text-balance bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/60">
             CREATE YOUR
           </div>
           <div className="text-[clamp(2.1rem,5.6vw,3.85rem)] font-pixel leading-none uppercase text-balance mt-0.5 sm:mt-1 drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)]">
@@ -754,8 +795,8 @@ const LandingPage = () => {
             franchise, bid strategically, and build a championship T20 squad.
           </p>
 
-          {/* Watermelon-style Micro Step Indicators */}
-          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 mt-2.5 sm:mt-3 px-3 py-1.5 rounded-xl bg-white/[0.02] border border-dashed border-white/10 text-[8.5px] sm:text-[9.5px] font-black tracking-wider sm:tracking-widest text-slate-400 uppercase select-none">
+          {/* Micro Step Indicators */}
+          <div className="glisse-step-chip inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 mt-2.5 sm:mt-3 px-3.5 py-1.5 rounded-full text-[8.5px] sm:text-[9.5px] font-black tracking-wider sm:tracking-widest text-slate-300 uppercase select-none">
             <span className="hover:text-slate-200 transition-colors">
               ① Create Room
             </span>
@@ -771,286 +812,109 @@ const LandingPage = () => {
         </div>
 
         <PanelSurface className="mt-2 sm:mt-3">
-          <div className="bg-[#0c0d10] rounded-[2.2rem] border border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch divide-y lg:divide-y-0 lg:divide-x divide-white/10 overflow-hidden">
+          <div className="bg-transparent rounded-[1.8rem] grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch divide-y lg:divide-y-0 lg:divide-x divide-white/10 overflow-hidden">
             {/* Left Side: Live Activity Feed */}
             <div className="lg:col-span-7 w-full flex flex-col p-6 md:p-8 relative">
-              <AuctionActivityFeed stats={auctionStats} />
+              <AuctionActivityFeed stats={auctionStats} streamStatus={streamStatus} />
             </div>
 
             {/* Right Side: Welcome Login Form */}
             <div className="lg:col-span-5 w-full p-8 md:p-10 flex flex-col items-center justify-center">
               <h2 className="text-xl font-black uppercase tracking-tight mb-1">
-                {isGuestMode
-                  ? "Guest Access"
-                  : isEmailMode
-                  ? isForgotMode
-                    ? "Reset Password"
-                    : isRegisterMode
-                    ? "Create Account"
-                    : "Email Sign In"
-                  : "Welcome, Manager"}
+                {isGuestMode ? "Guest Access" : "Welcome, Manager"}
               </h2>
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-6">
                 {isGuestMode
                   ? "Enter a name to join"
-                  : isEmailMode
-                  ? "Same account works on Web, Android & iOS"
                   : "Sign in to enter the auction hub"}
               </p>
 
-              {!isGuestMode && !isEmailMode ? (
+              {!isGuestMode ? (
                 <div className="w-full space-y-3.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEmailMode(true);
-                      setIsRegisterMode(false);
-                      setError("");
-                    }}
-                    className="w-full h-12 sm:h-13 rounded-xl bg-white hover:bg-slate-200 text-black flex items-center justify-center gap-2.5 font-black uppercase tracking-[0.14em] text-xs shadow-[0_10px_30px_rgba(255,255,255,0.08)] transition-all cursor-pointer active:scale-[0.98]"
-                  >
-                    <Mail size={16} />
-                    <span>Sign In with Email</span>
-                  </button>
+                  <GoogleSignInButton
+                    onCredential={handleGoogleSignIn}
+                    onError={handleGoogleError}
+                    width={300}
+                    disabled={isSubmitting}
+                  />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEmailMode(true);
-                      setIsRegisterMode(true);
-                      setError("");
-                    }}
-                    className="w-full h-12 sm:h-13 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/30 text-amber-200 flex items-center justify-center gap-2.5 font-black uppercase tracking-[0.14em] text-xs transition-all cursor-pointer active:scale-[0.98]"
-                  >
-                    <Users size={16} />
-                    <span>Create New Account</span>
-                  </button>
-
-                  <div className="relative py-1 flex items-center justify-center">
-                    <div className="absolute inset-0 flex items-center">
-                      <div className="w-full border-t border-white/5" />
+                  {isSubmitting && (
+                    <div className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-gray-400">
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Signing in...</span>
                     </div>
-                    <span className="relative bg-[#0c0d10] px-4 text-[9px] font-black text-gray-400 uppercase tracking-widest italic">
+                  )}
+
+                  <div className="flex items-center gap-3 py-1">
+                    <div className="flex-1 border-t border-white/15" />
+                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest italic shrink-0">
                       Or jump straight in
                     </span>
+                    <div className="flex-1 border-t border-white/15" />
                   </div>
 
-                  <button
-                    onClick={() => setIsGuestMode(true)}
-                    className="w-full h-12 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center gap-3 text-gray-400 hover:text-white hover:bg-white/10 hover:border-white/20 transition-all font-black uppercase tracking-[0.2rem] text-xs cursor-pointer active:scale-[0.98]"
+                  <Button
+                    disabled={isSubmitting}
+                    size="lg"
+                    icon={<Users size={16} />}
+                    className="glisse-btn-full"
+                    style={{ height: 48 }}
+                    onClick={() => {
+                      setError("");
+                      setIsGuestMode(true);
+                    }}
                   >
-                    <Users size={16} /> Join as Guest
-                  </button>
+                    <span className="font-black uppercase tracking-[0.16em] text-xs">
+                      Join as Guest
+                    </span>
+                  </Button>
                 </div>
-              ) : isEmailMode && isForgotMode ? (
-                <form onSubmit={handleForgotPasswordSubmit} className="w-full space-y-3.5">
-                  <div className="relative">
-                    <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
-                    <input
-                      type="email"
-                      value={authEmail}
-                      onChange={(e) => setAuthEmail(e.target.value)}
-                      placeholder="Account email address"
-                      autoComplete="email"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white text-xs font-semibold placeholder:text-gray-600 focus:outline-none focus:border-white/30"
-                    />
-                  </div>
-
-                  {resetStep === "confirm" && (
-                    <>
-                      <div className="relative">
-                        <Shield size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
-                        <input
-                          type="text"
-                          value={resetCode}
-                          onChange={(e) => setResetCode(e.target.value.toUpperCase())}
-                          placeholder="Reset code (e.g. A1B2C3D4)"
-                          className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white text-xs font-mono font-bold uppercase placeholder:text-gray-600 focus:outline-none focus:border-white/30"
-                        />
-                      </div>
-                      <div className="relative">
-                        <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
-                        <input
-                          type="password"
-                          value={newResetPassword}
-                          onChange={(e) => setNewResetPassword(e.target.value)}
-                          placeholder="New password (6+ characters)"
-                          autoComplete="new-password"
-                          className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white text-xs font-semibold placeholder:text-gray-600 focus:outline-none focus:border-white/30"
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full h-12 rounded-xl bg-white hover:bg-slate-200 text-black font-black uppercase tracking-[0.18em] text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
-                  >
-                    {isSubmitting ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : (
-                      <span>{resetStep === "request" ? "Generate Reset Code" : "Update Password"}</span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsForgotMode(false);
-                      setResetStep("request");
-                      setError("");
-                    }}
-                    className="w-full text-[9px] font-black text-gray-400 hover:text-white uppercase tracking-[0.25em] transition-colors pt-1 cursor-pointer"
-                  >
-                    ← Back to Sign In
-                  </button>
-                </form>
-              ) : isEmailMode ? (
-                <form onSubmit={handleEmailAuth} className="w-full space-y-3.5">
-                  <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/5 border border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsRegisterMode(false);
-                        setError("");
-                      }}
-                      className={`py-2 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
-                        !isRegisterMode ? "bg-white text-black" : "text-gray-400 hover:text-white"
-                      }`}
-                    >
-                      Sign In
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsRegisterMode(true);
-                        setError("");
-                      }}
-                      className={`py-2 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
-                        isRegisterMode ? "bg-white text-black" : "text-gray-400 hover:text-white"
-                      }`}
-                    >
-                      Create Account
-                    </button>
-                  </div>
-
-                  {isRegisterMode && (
-                    <div className="relative">
-                      <UserIcon size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
-                      <input
-                        type="text"
-                        value={authName}
-                        onChange={(e) => setAuthName(e.target.value)}
-                        placeholder="Manager Display Name"
-                        className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white text-xs font-semibold placeholder:text-gray-600 focus:outline-none focus:border-white/30"
-                      />
-                    </div>
-                  )}
-
-                  <div className="relative">
-                    <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
-                    <input
-                      type="email"
-                      value={authEmail}
-                      onChange={(e) => setAuthEmail(e.target.value)}
-                      placeholder="Email address"
-                      autoComplete="email"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white text-xs font-semibold placeholder:text-gray-600 focus:outline-none focus:border-white/30"
-                    />
-                  </div>
-
-                  <div className="relative">
-                    <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
-                    <input
-                      type="password"
-                      value={authPassword}
-                      onChange={(e) => setAuthPassword(e.target.value)}
-                      placeholder="Password (6+ characters)"
-                      autoComplete={isRegisterMode ? "new-password" : "current-password"}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white text-xs font-semibold placeholder:text-gray-600 focus:outline-none focus:border-white/30"
-                    />
-                  </div>
-
-                  {!isRegisterMode && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsForgotMode(true);
-                          setResetStep("request");
-                          setError("");
-                        }}
-                        className="text-[10px] font-bold text-amber-300/80 hover:text-amber-200 uppercase tracking-wider cursor-pointer"
-                      >
-                        Forgot Password?
-                      </button>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="w-full h-12 rounded-xl bg-white hover:bg-slate-200 text-black font-black uppercase tracking-[0.18em] text-xs flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]"
-                  >
-                    {isSubmitting ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : (
-                      <span>{isRegisterMode ? "Create Manager Account" : "Sign In"}</span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEmailMode(false);
-                      setError("");
-                    }}
-                    className="w-full text-[9px] font-black text-gray-400 hover:text-white uppercase tracking-[0.25em] transition-colors pt-1 cursor-pointer"
-                  >
-                    ← Back to Sign-In Options
-                  </button>
-                </form>
               ) : (
                 <form onSubmit={handleGuestSignIn} className="w-full space-y-4">
                   <div className="space-y-2">
-                    <label className="block text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                    <label
+                      htmlFor="guest-manager-name"
+                      className="block text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1"
+                    >
                       Your Manager Name
                     </label>
-                    <input
+                    <Input
+                      id="guest-manager-name"
                       type="text"
                       value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
+                      onValueChange={setGuestName}
+                      minLength={2}
+                      maxLength={50}
                       placeholder="e.g. MS Dhoni"
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-4 text-white font-black uppercase text-sm tracking-widest placeholder:text-gray-800 focus:outline-none focus:border-white/30 transition-all"
+                      size="lg"
+                      className="glisse-input-full"
                       autoFocus
                     />
                   </div>
 
-                  <button
+                  <Button
                     type="submit"
+                    variant="filled"
+                    size="lg"
+                    loading={isSubmitting}
                     disabled={isSubmitting}
-                    className="w-full h-14 relative overflow-hidden group/submit rounded-xl bg-white hover:bg-slate-200 text-black shadow-[0_10px_30px_rgba(255,255,255,0.08)] cursor-pointer transition-all active:scale-[0.98]"
+                    className="glisse-btn-full"
+                    style={{ height: 48 }}
                   >
-                    <div className="relative flex items-center justify-center gap-3 font-black uppercase tracking-[0.2em] text-sm">
-                      {isSubmitting ? (
-                        <Loader2 size={18} className="animate-spin" />
-                      ) : (
-                        <span>Start Auction Hub</span>
-                      )}
-                      {!isSubmitting && (
-                        <ChevronRight
-                          size={18}
-                          className="group-hover/submit:translate-x-1 transition-transform"
-                        />
-                      )}
-                    </div>
-                  </button>
+                    <span className="inline-flex items-center gap-2 font-black uppercase tracking-[0.16em] text-xs">
+                      <span>Start Auction Hub</span>
+                      {!isSubmitting && <ChevronRight size={16} />}
+                    </span>
+                  </Button>
 
                   <button
                     type="button"
-                    onClick={() => setIsGuestMode(false)}
-                    className="w-full text-[9px] font-black text-gray-400 hover:text-white uppercase tracking-[0.3em] transition-colors mt-2"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setError("");
+                      setIsGuestMode(false);
+                    }}
+                    className="w-full text-[9px] font-black text-gray-400 hover:text-white uppercase tracking-[0.3em] transition-colors mt-2 cursor-pointer"
                   >
                     ← Back to Sign-In Options
                   </button>
@@ -1060,11 +924,20 @@ const LandingPage = () => {
               {error && (
                 <p className="mt-4 text-xs text-red-500 font-bold text-center">{error}</p>
               )}
+
+              <p className="mt-5 text-[11px] text-gray-400 text-center leading-relaxed max-w-xs">
+                By continuing, you confirm you are at least 13 years old and acknowledge our{' '}
+                <Link to="/terms" className="text-gray-200 underline hover:text-white">Terms</Link>{' '}
+                and{' '}
+                <Link to="/privacy" className="text-gray-200 underline hover:text-white">Privacy Policy</Link>.
+              </p>
             </div>
           </div>
         </PanelSurface>
 
-        <CommunitySection />
+        <Suspense fallback={null}>
+          <CommunitySection />
+        </Suspense>
 
         <Footer />
       </main>
@@ -1078,10 +951,9 @@ const LandingPage = () => {
       <PageBackground />
 
       <div className="relative z-50 w-full">
-        <CommunityBanner />
         <Navbar />
       </div>
-      <main className="relative w-full flex-1 flex flex-col items-center justify-start pt-6 sm:pt-8 px-3 sm:px-4 z-10 pb-20 sm:pb-32">
+      <main id="main-content" className="relative w-full flex-1 flex flex-col items-center justify-start pt-6 sm:pt-8 px-3 sm:px-4 z-10 pb-20 sm:pb-32">
 
       {/* Hero */}
       <div className="text-center mb-3 sm:mb-4 z-10 relative max-w-2xl px-2 sm:px-4 mt-1 sm:mt-2">
@@ -1089,7 +961,7 @@ const LandingPage = () => {
           IPL Auction - Real-Time Multi-Platform Cricket Auction Simulator
         </h1>
 
-        <div className="text-[clamp(1.25rem,2.8vw,2.35rem)] font-pixel leading-none text-balance bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/60">
+        <div className="hero-eyebrow-gradient text-[clamp(1.25rem,2.8vw,2.35rem)] font-pixel leading-none text-balance bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/60">
           CREATE YOUR
         </div>
         <div className="text-[clamp(2.1rem,5.6vw,3.85rem)] font-pixel leading-none uppercase text-balance mt-0.5 sm:mt-1 drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)]">
@@ -1102,8 +974,8 @@ const LandingPage = () => {
           franchise, bid strategically, and build a championship T20 squad.
         </p>
 
-        {/* Watermelon-style Micro Step Indicators */}
-        <div className="inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 mt-2.5 sm:mt-3 px-3 py-1.5 rounded-xl bg-white/[0.02] border border-dashed border-white/10 text-[8.5px] sm:text-[9.5px] font-black tracking-wider sm:tracking-widest text-slate-400 uppercase select-none">
+        {/* Micro Step Indicators */}
+        <div className="glisse-step-chip inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 mt-2.5 sm:mt-3 px-3.5 py-1.5 rounded-full text-[8.5px] sm:text-[9.5px] font-black tracking-wider sm:tracking-widest text-slate-300 uppercase select-none">
           <span className="hover:text-slate-200 transition-colors">
             ① Create Room
           </span>
@@ -1119,10 +991,10 @@ const LandingPage = () => {
       </div>
 
       <PanelSurface className="mt-2 sm:mt-3">
-        <div className="bg-[#0c0d10] rounded-[2.2rem] border border-white/10 grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch divide-y lg:divide-y-0 lg:divide-x divide-white/10 overflow-hidden">
+        <div className="bg-transparent rounded-[1.8rem] grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch divide-y lg:divide-y-0 lg:divide-x divide-white/10 overflow-hidden">
           {/* Left Side: Live signings */}
           <div className="lg:col-span-5 w-full flex flex-col p-6 md:p-8 relative">
-            <AuctionActivityFeed stats={auctionStats} />
+            <AuctionActivityFeed stats={auctionStats} streamStatus={streamStatus} />
           </div>
 
           {/* Right Side: Create/Join/History form */}
@@ -1371,19 +1243,14 @@ const LandingPage = () => {
                         Solo vs AI Bots
                       </h3>
                       <p className="text-[8px] sm:text-[8.5px] text-gray-400 truncate">
-                        {playSolo ? "Runs 100% on device • No room code" : "Play vs 9 AI franchises offline"}
+                        {playSolo ? "9 named AI bots • Opens lobby first" : "Play vs 9 named AI strategists offline"}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setPlaySolo(!playSolo)}
+                    <Switch
+                      checked={playSolo}
+                      onCheckedChange={setPlaySolo}
                       aria-label="Toggle solo vs AI bots"
-                      className={`w-9 h-5 rounded-full transition-colors p-0.5 flex items-center cursor-pointer shrink-0 ${
-                        playSolo ? "bg-emerald-400 justify-end" : "bg-white/10 justify-start"
-                      }`}
-                    >
-                      <div className="w-3.5 h-3.5 rounded-full bg-slate-900 shadow-md" />
-                    </button>
+                    />
                   </div>
 
                   {/* Public Lobby or Local Offline Mode */}
@@ -1398,16 +1265,11 @@ const LandingPage = () => {
                           {isPublicRoom ? "Visible in directory for all players" : "Private room (code only)"}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsPublicRoom(!isPublicRoom)}
+                      <Switch
+                        checked={isPublicRoom}
+                        onCheckedChange={setIsPublicRoom}
                         aria-label="Toggle public lobby"
-                        className={`w-9 h-5 rounded-full transition-colors p-0.5 flex items-center cursor-pointer shrink-0 ${
-                          isPublicRoom ? "bg-emerald-400 justify-end" : "bg-white/10 justify-start"
-                        }`}
-                      >
-                        <div className="w-3.5 h-3.5 rounded-full bg-slate-900 shadow-md" />
-                      </button>
+                      />
                     </div>
                   ) : (
                     <div className="p-2.5 sm:p-3 bg-emerald-500/[0.04] border border-emerald-500/20 rounded-xl flex items-center justify-between gap-2.5">
@@ -1429,27 +1291,26 @@ const LandingPage = () => {
 
                 {/* 4. Action Button */}
                 <div className="pt-0.5 sm:pt-1">
-                  <button
+                  <Button
                     type="submit"
+                    variant="filled"
+                    size="lg"
+                    loading={isSubmitting}
                     disabled={isSubmitting || (cooldownRemaining > 0 && !playSolo)}
-                    className="w-full h-10 sm:h-11 relative overflow-hidden group/submit rounded-xl bg-white hover:bg-slate-200 text-black shadow-[0_10px_30px_rgba(255,255,255,0.08)] disabled:opacity-50 cursor-pointer transition-all active:scale-[0.98]"
+                    className="glisse-btn-full"
+                    style={{ height: 44 }}
                   >
-                    <div className="relative flex items-center justify-center gap-2 font-black uppercase tracking-[0.16em] sm:tracking-[0.2em] text-[10px] sm:text-xs">
-                      {isSubmitting ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : cooldownRemaining > 0 && !playSolo ? (
+                    <span className="inline-flex items-center gap-2 font-black uppercase tracking-[0.16em] text-[10px] sm:text-xs">
+                      {cooldownRemaining > 0 && !playSolo ? (
                         <span>Wait {cooldownRemaining}s to Create</span>
                       ) : (
                         <>
                           <span>{playSolo ? "Start Solo Auction" : "Start Auction"}</span>
-                          <ChevronRight
-                            size={15}
-                            className="group-hover/submit:translate-x-1 transition-transform"
-                          />
+                          <ChevronRight size={15} />
                         </>
                       )}
-                    </div>
-                  </button>
+                    </span>
+                  </Button>
                 </div>
               </form>
             )}
@@ -1474,7 +1335,7 @@ const LandingPage = () => {
                       type="text"
                       value={roomCode}
                       onChange={(e) => setRoomCode(e.target.value)}
-                      className="w-full bg-[#111] border border-white/10 rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 focus:outline-none focus:border-white/30 transition-all text-white font-black uppercase tracking-[0.25em] sm:tracking-[0.4em] text-center text-sm sm:text-base placeholder:tracking-normal placeholder:text-[10px] sm:placeholder:text-xs placeholder:text-gray-500"
+                      className="glisse-feed-row w-full rounded-xl px-3 sm:px-4 py-2.5 sm:py-3.5 focus:outline-none focus:border-amber-400/60 transition-all text-white font-black uppercase tracking-[0.25em] sm:tracking-[0.4em] text-center text-sm sm:text-base placeholder:tracking-normal placeholder:text-[10px] sm:placeholder:text-xs placeholder:text-gray-400"
                       placeholder="e.g. AB12CD"
                     />
                   </div>
@@ -1491,25 +1352,20 @@ const LandingPage = () => {
                     </div>
                   ) : null}
 
-                  <button
+                  <Button
                     type="submit"
+                    variant="filled"
+                    size="lg"
+                    loading={isSubmitting}
                     disabled={isSubmitting || !roomCode.trim()}
-                    className="w-full h-10 sm:h-12 relative overflow-hidden group/submit rounded-xl bg-white hover:bg-slate-200 text-black shadow-[0_10px_30px_rgba(255,255,255,0.08)] disabled:opacity-50 cursor-pointer"
+                    className="glisse-btn-full"
+                    style={{ height: 46 }}
                   >
-                    <div className="relative flex items-center justify-center gap-2 sm:gap-3 font-black uppercase tracking-[0.16em] sm:tracking-[0.2em] text-[10px] sm:text-xs">
-                      {isSubmitting ? (
-                        <Loader2 size={18} className="animate-spin" />
-                      ) : (
-                        <>
-                          <span>Join by Code</span>
-                          <ChevronRight
-                            size={16}
-                            className="group-hover/submit:translate-x-1 transition-transform"
-                          />
-                        </>
-                      )}
-                    </div>
-                  </button>
+                    <span className="inline-flex items-center gap-2 font-black uppercase tracking-[0.16em] text-[10px] sm:text-xs">
+                      <span>Join by Code</span>
+                      <ChevronRight size={16} />
+                    </span>
+                  </Button>
                 </form>
 
                 {/* Public Lobbies Directory Section */}
@@ -1638,6 +1494,10 @@ const LandingPage = () => {
                                     : room.type === "sprint11"
                                       ? "11-Classic"
                                       : "Mega"}
+                                </span>
+                                <span className="shrink-0">•</span>
+                                <span className="text-emerald-400/90 font-bold shrink-0">
+                                  {room.connectedCount ?? 0} online
                                 </span>
                                 <span className="shrink-0">•</span>
                                 <span className="text-gray-500 truncate">
@@ -1832,7 +1692,7 @@ const LandingPage = () => {
                         const isActive = session.status === "active";
                         const overseasCount = countOverseas(
                           session.squad,
-                          IPL_PLAYERS,
+                          lazyPlayersRef.current,
                         );
 
                         return (
@@ -2139,7 +1999,9 @@ const LandingPage = () => {
         onCancel={() => setSessionToDelete(null)}
       />
 
-      <CommunitySection />
+      <Suspense fallback={null}>
+        <CommunitySection />
+      </Suspense>
 
       <Footer />
       </main>

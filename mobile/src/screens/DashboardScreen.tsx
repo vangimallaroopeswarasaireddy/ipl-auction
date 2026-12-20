@@ -38,13 +38,15 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
   const { isTablet } = useResponsive();
   const { user, favoriteTeam } = useAuth();
   const { isConnected } = useNetwork();
-  const { createCloudRoom, createLocalSoloRoom, joinCloudRoom } = useAuction();
+  const { createCloudRoom, createAiCloudRoom, createLocalSoloRoom, joinCloudRoom } = useAuction();
 
   const [auctionType, setAuctionType] = useState('mega');
   const [selectedTeam, setSelectedTeam] = useState(favoriteTeam || 'MI');
   const [selectedServer, setSelectedServer] = useState(DEFAULT_AUCTION_SERVER);
   const [isPublic, setIsPublic] = useState(true);
-  const [playSolo, setPlaySolo] = useState(!MOBILE_CONFIG.isBackendConfigured);
+  const [roomKind, setRoomKind] = useState<'multiplayer' | 'ai_cloud' | 'offline_solo'>(
+    MOBILE_CONFIG.isBackendConfigured ? 'multiplayer' : 'offline_solo'
+  );
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
     setError(null);
     setBusy(true);
     try {
-      if (playSolo) {
+      if (roomKind === 'offline_solo') {
         const roomId = generateSoloRoomCode();
         await createLocalSoloRoom({
           roomId,
@@ -91,8 +93,17 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
           displayName: user.displayName || 'Manager',
           teamId: selectedTeam,
           auctionType,
+          initialStatus: 'waiting',
         });
-        navigation.navigate('AuctionArena', { roomId, server: SERVER_LOCAL });
+        navigation.navigate('Lobby', { roomId, server: SERVER_LOCAL });
+      } else if (roomKind === 'ai_cloud') {
+        const res = await createAiCloudRoom({
+          userId: user.uid,
+          displayName: user.displayName || 'Manager',
+          teamId: selectedTeam,
+          auctionType,
+        });
+        navigation.navigate('Lobby', { roomId: res.id, server: res.server });
       } else {
         const targetRoomId = generateRoomCode();
         const res = await createCloudRoom({
@@ -162,6 +173,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
             )}
             <TouchableOpacity
               onPress={toggleTheme}
+              accessibilityLabel="Toggle dark or light theme"
               style={[styles.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
             >
               <Ionicons name={isDark ? 'sunny' : 'moon'} size={18} color={colors.accent} />
@@ -229,23 +241,55 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
               })}
             </ScrollView>
 
-            <View style={[styles.switchRow, { borderColor: colors.border }]}>
-              <View style={styles.flex}>
-                <Text style={[styles.switchTitle, { color: colors.text }]}>
-                  Offline Solo vs AI Bots
-                </Text>
-                <Text style={[styles.switchSub, { color: colors.textMuted }]}>
-                  Play locally on this device without internet
-                </Text>
-              </View>
-              <Switch
-                value={playSolo}
-                onValueChange={setPlaySolo}
-                trackColor={{ true: colors.accent, false: colors.surfaceAlt }}
-              />
+            <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>ROOM TYPE</Text>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {(
+                [
+                  { id: 'multiplayer', label: 'Multiplayer', sub: 'Live PvP' },
+                  { id: 'ai_cloud', label: 'AI Auction', sub: '9 Bots • Server' },
+                  { id: 'offline_solo', label: 'Offline Solo', sub: 'On-Device' },
+                ] as const
+              ).map((opt) => {
+                const active = roomKind === opt.id;
+                return (
+                  <TouchableOpacity
+                    key={opt.id}
+                    onPress={() => setRoomKind(opt.id)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 9,
+                      paddingHorizontal: 6,
+                      borderRadius: 12,
+                      borderWidth: 1.5,
+                      alignItems: 'center',
+                      backgroundColor: active ? colors.primary : colors.surfaceAlt,
+                      borderColor: active ? colors.primary : colors.border,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '900', color: active ? '#FFF' : colors.text }}>
+                      {opt.label}
+                    </Text>
+                    <Text style={{ fontSize: 9, fontWeight: '700', color: active ? '#E2E8F0' : colors.textMuted, marginTop: 1 }}>
+                      {opt.sub}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
-            {!playSolo && (
+            {roomKind === 'ai_cloud' && (
+              <Text style={[styles.switchSub, { color: colors.textMuted }]}>
+                Private backend room auto-filled with Sai (Zigzag), Santhosh, Vishnu, Manish, Shankar, Karthik, Jashwanth, Rohan &amp; Phani.
+              </Text>
+            )}
+
+            {roomKind === 'offline_solo' && (
+              <Text style={[styles.switchSub, { color: colors.textMuted }]}>
+                Runs locally on this device with all 9 named AI bots. Opens the lobby first so you can inspect strategies before starting.
+              </Text>
+            )}
+
+            {roomKind === 'multiplayer' && (
               <>
                 <View style={[styles.switchRow, { borderColor: colors.border }]}>
                   <View style={styles.flex}>
@@ -297,7 +341,11 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
                 <ActivityIndicator color={colors.accentText} />
               ) : (
                 <Text style={[styles.launchBtnText, { color: colors.accentText }]}>
-                  {playSolo ? 'Start Offline Solo Auction' : 'Create Live Cloud Room'}
+                  {roomKind === 'offline_solo'
+                    ? 'Open Offline AI Lobby'
+                    : roomKind === 'ai_cloud'
+                    ? 'Create Backend AI Room'
+                    : 'Create Live Cloud Room'}
                 </Text>
               )}
             </TouchableOpacity>
@@ -348,7 +396,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
                   <View>
                     <Text style={[styles.roomCode, { color: colors.text }]}>#{r.id}</Text>
                     <Text style={[styles.roomMeta, { color: colors.textMuted }]}>
-                      {r.auctionType?.toUpperCase() || 'MEGA'} • {r.server || 'server-1'}
+                      {r.auctionType?.toUpperCase() || 'MEGA'} • {r.connectedCount ?? 0} online • {r.server || 'server-1'}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.accent} />
@@ -364,7 +412,11 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
                 key={s.roomId}
                 onPress={() =>
                   navigation.navigate(
-                    s.state?.status === 'completed' ? 'Summary' : 'AuctionArena',
+                    s.state?.status === 'completed'
+                      ? 'Summary'
+                      : s.state?.status === 'waiting'
+                      ? 'Lobby'
+                      : 'AuctionArena',
                     { roomId: s.roomId, server: SERVER_LOCAL }
                   )
                 }
@@ -382,17 +434,20 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
               </TouchableOpacity>
             ))}
 
-            {cloudHistory.slice(0, 3).map((h) => (
+            {cloudHistory.slice(0, 3).map((h) => {
+              const targetRoomId = h.roomId || h.auction_id;
+              return (
               <TouchableOpacity
                 key={h.id}
                 onPress={() =>
-                  navigation.navigate('Summary', { roomId: h.roomId, server: h.server || 'server-1' })
+                  targetRoomId &&
+                  navigation.navigate('Summary', { roomId: targetRoomId, server: h.server || 'server-1' })
                 }
                 style={[styles.roomRow, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
               >
                 <View>
                   <Text style={[styles.roomCode, { color: colors.text }]}>
-                    {h.teamId} • Room #{h.roomId}
+                    {h.teamId} • Room #{targetRoomId || '—'}
                   </Text>
                   <Text style={[styles.roomMeta, { color: colors.textMuted }]}>
                     Spent ₹{Number(h.spent || 0).toFixed(2)} Cr • {(h.squad || []).length} players
@@ -400,7 +455,8 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
                 </View>
                 <Ionicons name="trophy-outline" size={18} color={colors.primary} />
               </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
         </View>
       </ScrollView>

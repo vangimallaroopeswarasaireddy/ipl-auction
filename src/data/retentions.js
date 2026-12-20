@@ -5,4 +5,5 @@ export {
   getOfficialRetentions,
   calculateCustomTeamState,
   getMiniAuctionPoolIndices,
+  buildRetentionLookup,
 } from '../../shared/data/retentions.js';

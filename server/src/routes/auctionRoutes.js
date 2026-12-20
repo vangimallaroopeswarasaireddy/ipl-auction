@@ -62,35 +62,146 @@ const aiRatingSchema = z.object({
   force: z.boolean().optional().default(false),
 });
 
-export function createAuctionRoutes({ db, auth, auctionService }) {
+export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
   const router = express.Router();
 
   router.get(
     '/auctions/stats',
     asyncHandler(async (_req, res) => {
-      const [tot, act] = await Promise.all([
-        db.query('SELECT COUNT(*)::int AS cnt FROM auctions'),
-        db.query("SELECT COUNT(*)::int AS cnt FROM auctions WHERE status IN ('waiting', 'active', 'paused')"),
-      ]);
-      res.json({
-        totalCount: tot.rows[0]?.cnt || 0,
-        activeCount: act.rows[0]?.cnt || 0,
-      });
+      const stats = await auctionService.getPlatformStats();
+      res.json(stats);
     })
   );
+
+  router.get('/auctions/activity/stream', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+    let closed = false;
+    let debounceTimer = null;
+    let inFlight = false;
+    let pending = false;
+
+    const pushSnapshot = async () => {
+      if (closed) return;
+      if (inFlight) {
+        pending = true;
+        return;
+      }
+      inFlight = true;
+      try {
+        const stats = await auctionService.getPlatformStats();
+        if (!closed && !res.writableEnded) {
+          res.write(`event: activity\ndata: ${JSON.stringify(stats)}\n\n`);
+        }
+      } catch {
+        // Ignore transient query failure on stream tick
+      } finally {
+        inFlight = false;
+        if (pending && !closed) {
+          pending = false;
+          void pushSnapshot();
+        }
+      }
+    };
+
+    const schedulePush = () => {
+      if (closed || debounceTimer) return;
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        void pushSnapshot();
+      }, 120);
+      if (debounceTimer.unref) debounceTimer.unref();
+    };
+
+    const keepAliveTimer = setInterval(() => {
+      if (!closed && !res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 25_000);
+    if (keepAliveTimer.unref) keepAliveTimer.unref();
+
+    const unsubActivity = wsHub?.subscribeActivity ? wsHub.subscribeActivity(schedulePush) : () => {};
+    let unsubClose = () => {};
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      clearInterval(keepAliveTimer);
+      unsubActivity();
+      unsubClose();
+      if (!res.writableEnded) {
+        try {
+          res.end();
+        } catch {
+          // Ignore close errors
+        }
+      }
+    };
+
+    unsubClose = wsHub?.onClose ? wsHub.onClose(cleanup) : () => {};
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+
+    void pushSnapshot();
+  });
+
+  let lastPublicSweepAt = 0;
 
   router.get(
     '/auctions/public',
     asyncHandler(async (_req, res) => {
+      const nowMs = Date.now();
+      if (nowMs - lastPublicSweepAt >= 3000) {
+        lastPublicSweepAt = nowMs;
+        await auctionService.sweepRoomLifecycles?.().catch(() => {});
+      }
       const rows = await db.query(
-        `SELECT a.id, a.host_name, a.auction_type, a.status, a.budget_cr, a.created_at,
-                (SELECT COUNT(*)::int FROM auction_participants ap WHERE ap.auction_id = a.id) AS team_count
-         FROM auctions a
-         WHERE a.is_public = TRUE AND a.status = 'waiting'
-         ORDER BY a.created_at DESC
+        `SELECT id, host_name, auction_type, status, budget_cr, created_at,
+                last_activity_at, expires_at, host_expires_at
+         FROM auctions
+         WHERE is_public = TRUE AND status = 'waiting'
+         ORDER BY created_at DESC
          LIMIT 30`
       );
-      res.json({ data: rows.rows });
+      const roomIds = rows.rows.map((r) => r.id);
+      const teamCounts = new Map();
+      const usersByRoom = new Map();
+      if (roomIds.length > 0) {
+        const inPlaceholders = roomIds.map((_, i) => `$${i + 1}`).join(', ');
+        const [partRes, activeConnsRes] = await Promise.all([
+          db.query(
+            `SELECT auction_id, COUNT(*)::int AS cnt
+             FROM auction_participants
+             WHERE auction_id IN (${inPlaceholders})
+             GROUP BY auction_id`,
+            roomIds
+          ),
+          db.query(
+            `SELECT DISTINCT auction_id, user_id
+             FROM room_connections
+             WHERE auction_id IN (${inPlaceholders}) AND expires_at > NOW()`,
+            roomIds
+          ),
+        ]);
+        for (const p of partRes.rows) {
+          teamCounts.set(p.auction_id, Number(p.cnt || 0));
+        }
+        for (const rc of activeConnsRes.rows) {
+          if (!usersByRoom.has(rc.auction_id)) usersByRoom.set(rc.auction_id, new Set());
+          usersByRoom.get(rc.auction_id).add(rc.user_id);
+        }
+      }
+      const roomsWithPresence = rows.rows.map((r) => ({
+        ...r,
+        team_count: teamCounts.get(r.id) || 0,
+        connected_count: usersByRoom.get(r.id)?.size || 0,
+      }));
+      res.json({ data: roomsWithPresence });
     })
   );
 
@@ -124,7 +235,13 @@ export function createAuctionRoutes({ db, auth, auctionService }) {
     '/auctions/:id',
     auth.optionalAuth,
     asyncHandler(async (req, res) => {
-      const snap = await auctionService.getAuctionSnapshot(req.params.id);
+      const snap = auctionService.getAuctionForRoute
+        ? await auctionService.getAuctionForRoute(req.params.id)
+        : await (async () => {
+            await auctionService.expireWaitingRoomIfDue?.(req.params.id).catch(() => {});
+            await auctionService.settleOrAdvanceLot?.(req.params.id).catch(() => {});
+            return auctionService.getAuctionSnapshot(req.params.id);
+          })();
       if (!snap) throw new HttpError(404, 'Auction room not found', 'NOT_FOUND');
       res.json(snap);
     })
@@ -266,10 +383,37 @@ export function createAuctionRoutes({ db, auth, auctionService }) {
   );
 
   router.post(
+    '/auctions/:id/settle',
+    auth.authenticate,
+    asyncHandler(async (req, res) => {
+      const result = await auctionService.auctioneerSettleOrAdvance({
+        roomId: req.params.id,
+        userId: req.user.id,
+        action: req.body?.action || 'auto',
+      });
+      res.json(result);
+    })
+  );
+
+  router.post(
     '/auctions/:id/pause',
     auth.authenticate,
     asyncHandler(async (req, res) => {
+      const action = req.body?.action === 'pause' || req.body?.action === 'resume' ? req.body.action : null;
       const result = await auctionService.togglePause({
+        roomId: req.params.id,
+        userId: req.user.id,
+        action,
+      });
+      res.json(result);
+    })
+  );
+
+  router.post(
+    '/auctions/:id/claim-host',
+    auth.authenticate,
+    asyncHandler(async (req, res) => {
+      const result = await auctionService.claimHostAfterCreatorOffline({
         roomId: req.params.id,
         userId: req.user.id,
       });

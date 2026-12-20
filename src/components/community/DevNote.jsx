@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MessageSquare, GraduationCap } from 'lucide-react';
+import { Button } from 'glisse';
 import { DEV_NOTE_CONFIG } from '../../data/feedback';
 
 export default function DevNote() {
@@ -11,7 +12,7 @@ export default function DevNote() {
   };
 
   return (
-    <div className="w-full h-full rounded-2xl sm:rounded-3xl bg-white/[0.02] border border-white/10 p-5 sm:p-7 flex flex-col justify-between backdrop-blur-sm relative overflow-hidden">
+    <div className="w-full h-full flex flex-col justify-between relative">
       <div>
         {/* Header with Monogram / Avatar & Heading */}
         <div className="flex items-start gap-3.5 mb-5 pb-4 border-b border-white/5">
@@ -74,15 +75,17 @@ export default function DevNote() {
       </div>
 
       {/* Action Buttons Row */}
-      <div className="pt-4 border-t border-white/5 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
+      <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-3">
+        <Button
+          variant="filled"
+          size="md"
+          icon={<MessageSquare size={13} />}
           onClick={openFeedback}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-200 text-slate-950 font-pixel text-[10px] uppercase tracking-wider transition-all cursor-pointer shadow-md active:scale-95"
         >
-          <MessageSquare size={13} />
-          <span>{DEV_NOTE_CONFIG.feedbackBtnText}</span>
-        </button>
+          <span className="font-pixel text-[10px] uppercase tracking-wider">
+            {DEV_NOTE_CONFIG.feedbackBtnText}
+          </span>
+        </Button>
       </div>
     </div>
   );

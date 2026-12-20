@@ -12,7 +12,7 @@ services:
     plan: free
     rootDir: .
     buildCommand: npm install --prefix server --omit=dev
-    startCommand: node server/src/db/migrate.js && node server/src/db/seed.js && node server/src/index.js
+    startCommand: node server/src/index.js
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -20,6 +20,8 @@ services:
       - key: PORT
         value: 4000
       - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
         value: "true"
       - key: DATABASE_URL
         fromDatabase:
@@ -30,6 +32,8 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: CORS_ORIGINS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
         sync: false
       - key: ADMIN_EMAIL
         sync: false
@@ -44,6 +48,8 @@ services:
     staticPublishPath: ./dist
     envVars:
       - key: VITE_API_URL
+        sync: false
+      - key: VITE_GOOGLE_CLIENT_ID
         sync: false
     routes:
       - type: rewrite

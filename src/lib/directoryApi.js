@@ -3,7 +3,7 @@
  * Backed by the independent IPL Auction Node.js + PostgreSQL server.
  */
 
-import { apiFetch } from './backendClient.js';
+import { API_BASE_URL, apiFetch } from './backendClient.js';
 
 function readStorageCache(storage, key, ttlMs) {
   try {
@@ -40,8 +40,10 @@ function removeStorageCache(storage, key) {
 
 const PUBLIC_ROOMS_TTL_MS = 10 * 1000;
 const PUBLIC_ROOMS_KEY = 'ipl_auction_cache_public_rooms';
-const PLATFORM_STATS_TTL_MS = 30 * 1000;
+const PLATFORM_STATS_TTL_MS = 10 * 1000;
 const PLATFORM_STATS_KEY = 'ipl_auction_cache_platform_stats';
+let publicRoomsInFlight = null;
+let platformStatsInFlight = null;
 
 export async function getPublicRooms(force = false) {
   if (!force) {
@@ -52,31 +54,98 @@ export async function getPublicRooms(force = false) {
     );
     if (cached) return cached;
   }
-  try {
-    const res = await apiFetch('/api/auctions/public');
-    const rooms = (res.data || []).map((r) => ({
-      ...r,
-      roomCode: r.id,
-      hostName: r.host_name,
-      auctionType: r.auction_type,
-      teamCount: r.team_count,
-    }));
-    writeStorageCache(
-      typeof sessionStorage !== 'undefined' ? sessionStorage : null,
-      PUBLIC_ROOMS_KEY,
-      rooms,
-    );
-    return rooms;
-  } catch (err) {
-    console.warn('[directoryApi] Failed to fetch public rooms', err);
-    return (
-      readStorageCache(
+  if (publicRoomsInFlight) return publicRoomsInFlight;
+  publicRoomsInFlight = (async () => {
+    try {
+      const res = await apiFetch('/api/auctions/public');
+      const rooms = (res.data || []).map((r) => ({
+        ...r,
+        roomCode: r.id,
+        hostName: r.host_name,
+        auctionType: r.auction_type,
+        teamCount: r.team_count,
+        connectedCount: Number(r.connected_count ?? 0),
+        lastActivityAt: r.last_activity_at,
+        expiresAt: r.expires_at,
+        hostExpiresAt: r.host_expires_at,
+      }));
+      writeStorageCache(
         typeof sessionStorage !== 'undefined' ? sessionStorage : null,
         PUBLIC_ROOMS_KEY,
-        Infinity,
-      ) || []
-    );
+        rooms,
+      );
+      return rooms;
+    } catch (err) {
+      console.warn('[directoryApi] Failed to fetch public rooms', err);
+      return (
+        readStorageCache(
+          typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+          PUBLIC_ROOMS_KEY,
+          Infinity,
+        ) || []
+      );
+    } finally {
+      publicRoomsInFlight = null;
+    }
+  })();
+  return publicRoomsInFlight;
+}
+
+export function normalizeSoldSignings(entries = []) {
+  if (!Array.isArray(entries)) return [];
+  const deduped = new Map();
+  for (const item of entries) {
+    if (!item) continue;
+    const isSold = item.kind ? item.kind === 'sold' : !item.status || String(item.status).toUpperCase() === 'SOLD';
+    if (!isSold || !item.playerName || !item.teamId) continue;
+
+    const id = item.id || `${item.playerId || item.playerName}:${item.teamId}:${item.timestamp || item.finalizedAt || ''}`;
+    if (deduped.has(id)) continue;
+
+    const finalizedTs = item.timestamp
+      ? Number(item.timestamp)
+      : item.finalizedAt
+      ? new Date(item.finalizedAt).getTime()
+      : 0;
+
+    deduped.set(id, {
+      id,
+      kind: 'sold',
+      status: 'SOLD',
+      playerId: item.playerId || null,
+      playerName: item.playerName,
+      playerImage: item.playerImage || item.player_image_url || null,
+      teamId: item.teamId,
+      teamName: item.teamName || item.teamId,
+      teamLogo: item.teamLogo || `/logos/${item.teamId}.svg`,
+      priceCr: Number(item.priceCr || 0),
+      finalizedAt: item.finalizedAt || null,
+      timestamp: Number.isFinite(finalizedTs) ? finalizedTs : 0,
+    });
   }
+  return Array.from(deduped.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+}
+
+export function normalizePlatformStats(res = {}) {
+  const soldSource =
+    Array.isArray(res.recentSignings) && res.recentSignings.length > 0
+      ? res.recentSignings
+      : Array.isArray(res.liveFeed)
+      ? res.liveFeed
+      : [];
+  const signings = normalizeSoldSignings(soldSource);
+
+  return {
+    activeCount: res.activeCount || 0,
+    liveAuctionsCount: res.liveAuctionsCount ?? null,
+    waitingRoomsCount: res.waitingRoomsCount ?? null,
+    pausedAuctionsCount: res.pausedAuctionsCount ?? null,
+    connectedClients: res.connectedClients ?? 0,
+    totalCount: res.totalCount || 0,
+    recentSignings: signings,
+    liveFeed: signings,
+    serverTime: res.serverTime || Date.now(),
+  };
 }
 
 export async function fetchPlatformStats(force = false) {
@@ -88,28 +157,74 @@ export async function fetchPlatformStats(force = false) {
     );
     if (cached) return cached;
   }
-  try {
-    const res = await apiFetch('/api/auctions/stats');
-    const data = {
-      activeCount: res.activeCount || 0,
-      totalCount: res.totalCount || 0,
-    };
-    writeStorageCache(
-      typeof sessionStorage !== 'undefined' ? sessionStorage : null,
-      PLATFORM_STATS_KEY,
-      data,
-    );
-    return data;
-  } catch (err) {
-    console.warn('[directoryApi] Failed to fetch platform stats', err);
-    return (
-      readStorageCache(
+  if (platformStatsInFlight) return platformStatsInFlight;
+  platformStatsInFlight = (async () => {
+    try {
+      const res = await apiFetch('/api/auctions/stats');
+      const data = normalizePlatformStats(res);
+      writeStorageCache(
         typeof sessionStorage !== 'undefined' ? sessionStorage : null,
         PLATFORM_STATS_KEY,
-        Infinity,
-      ) || { activeCount: 0, totalCount: 0 }
-    );
+        data,
+      );
+      return data;
+    } catch (err) {
+      console.warn('[directoryApi] Failed to fetch platform stats', err);
+      return (
+        readStorageCache(
+          typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+          PLATFORM_STATS_KEY,
+          Infinity,
+        ) || normalizePlatformStats({})
+      );
+    } finally {
+      platformStatsInFlight = null;
+    }
+  })();
+  return platformStatsInFlight;
+}
+
+export function subscribePlatformActivityStream({ onStats, onStatusChange } = {}) {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
+    return () => {};
   }
+
+  let closed = false;
+  onStatusChange?.('connecting');
+  const source = new EventSource(`${API_BASE_URL}/api/auctions/activity/stream`);
+
+  const handleActivity = (evt) => {
+    if (closed) return;
+    try {
+      const parsed = JSON.parse(evt.data || '{}');
+      const data = normalizePlatformStats(parsed);
+      writeStorageCache(
+        typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+        PLATFORM_STATS_KEY,
+        data,
+      );
+      onStatusChange?.('connected');
+      onStats?.(data);
+    } catch {
+      // Ignore malformed SSE payload
+    }
+  };
+
+  source.addEventListener('activity', handleActivity);
+  source.onopen = () => {
+    if (!closed) onStatusChange?.('connected');
+  };
+  source.onerror = () => {
+    if (closed) return;
+    onStatusChange?.(source.readyState === EventSource.CONNECTING ? 'reconnecting' : 'offline');
+  };
+
+  return () => {
+    closed = true;
+    source.removeEventListener('activity', handleActivity);
+    source.close();
+    onStatusChange?.('closed');
+  };
 }
 
 const ROOM_RECORD_TTL_MS = 15 * 1000;

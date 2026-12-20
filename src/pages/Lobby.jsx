@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useAuth, formatAuthError } from '../contexts/AuthContext';
 import { useAuction } from '../contexts/AuctionContext';
 import {
   Loader2,
@@ -24,19 +24,19 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-import { TEAMS } from '../data/teams';
+import { AI_BOT_ROSTER, TEAMS } from '../data/teams';
 import { IPL_2027_RETENTIONS } from '../data/retentions';
 import { countAuctionTeams, MIN_TEAMS_TO_START } from '../lib/auctionRules';
 import { formatCrores, toFiniteNumber } from '../lib/auctionDisplay';
 import TextChat from '../components/TextChat';
 import Footer from '../components/Footer';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import PageLoader from '../components/PageLoader';
 import PageBackground from '../components/PageBackground';
 import useRoomServer from '../hooks/useRoomServer';
 import { SERVER_LOCAL, withServerParam } from '../lib/auctionServers';
 import useDocumentTitle from '../hooks/useDocumentTitle';
-import { isSoloBotRoom } from '../lib/botSimulation';
-import { convertLobbyToSolo } from '../lib/lobbyConversion';
+import { isLocalRoom } from '../lib/localAuctionEngine';
 import { updateAuctionRecord } from '../lib/directoryApi';
 
 // Small-screen detection (matches the 767px breakpoint used in index.css).
@@ -62,22 +62,18 @@ const Lobby = () => {
   const { id } = useParams();
   useDocumentTitle(`Lobby ${id ? `#${id}` : ''} | IPL Auction`, 'Live franchise team selection and auction hub.', true);
   const { server, ready: serverReady } = useRoomServer(id);
-  const { user, loginAsGuest, loginWithEmail, registerWithEmail, loading: authLoading } = useAuth();
-  const { joinAuction, currentAuction, loading: auctionLoading, messages, kickPlayer, updatePlayerTeam, startAuction, joinRoomDb, removeBotTeam, fillEmptyTeamsWithBots } = useAuction();
+  const { user, loginAsGuest, loginWithGoogle, loading: authLoading } = useAuth();
+  const { joinAuction, currentAuction, loading: auctionLoading, socketStatus, roomError, messages, kickPlayer, updatePlayerTeam, startAuction, joinRoomDb, removeBotTeam, fillEmptyTeamsWithBots } = useAuction();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('players');
   const [copied, setCopied] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [isSelectingTeam, setIsSelectingTeam] = useState(null);
   const [isUpdatingSettings, setIsUpdatingSettings] = useState(false);
   const [guestName, setGuestName] = useState('');
   const [isGuestMode, setIsGuestMode] = useState(false);
-  const [isEmailMode, setIsEmailMode] = useState(false);
-  const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [authName, setAuthName] = useState('');
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
   const [banError, setBanError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [showBotInfo, setShowBotInfo] = useState(false);
@@ -99,11 +95,15 @@ const Lobby = () => {
     }
   };
 
+  const isLocalSolo = isLocalRoom(id, server);
+
   const handleConfirmExitAndCancel = async () => {
     setShowExitConfirm(false);
     try {
-      localStorage.setItem('ipl_auction_room_cooldown_until', String(Date.now() + 30000));
-      await updateAuctionRecord(id, { status: 'cancelled' }).catch(() => {});
+      if (!isLocalSolo) {
+        localStorage.setItem('ipl_auction_room_cooldown_until', String(Date.now() + 30000));
+        await updateAuctionRecord(id, { status: 'cancelled' }).catch(() => {});
+      }
     } finally {
       navigate('/');
     }
@@ -124,6 +124,12 @@ const Lobby = () => {
       window.removeEventListener('popstate', handlePopState);
     };
   }, [isAdmin, currentAuction?.status]);
+
+  useEffect(() => {
+    if (!currentAuction?.hostExpiresAt && !currentAuction?.expiresAt) return;
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [currentAuction?.hostExpiresAt, currentAuction?.expiresAt]);
 
   const players = currentAuction?.players || [];
   const teamCount = countAuctionTeams(players);
@@ -224,13 +230,13 @@ const Lobby = () => {
   }, [id, user?.uid, joinAuction, server, serverReady]);
 
   useEffect(() => {
-    if (!serverReady) return;
-    if (currentAuction?.status === 'active') {
+    if (!serverReady || currentAuction?.id !== id) return;
+    if (currentAuction?.status === 'active' || currentAuction?.status === 'paused') {
       navigate(withServerParam(`/auction/${id}`, server), { replace: true });
     } else if (currentAuction?.status === 'completed') {
       navigate(withServerParam(`/summary/${id}`, server), { replace: true });
     }
-  }, [currentAuction?.status, id, navigate, server, serverReady]);
+  }, [currentAuction?.id, currentAuction?.status, id, navigate, server, serverReady]);
 
   useEffect(() => {
     if (currentAuction && user) {
@@ -250,7 +256,7 @@ const Lobby = () => {
     isMobile ? { initial: false, animate: SETTLED } : { initial: from, animate: SETTLED, ...extra };
   const exitProps = (exit) => (isMobile ? {} : { exit });
 
-  if (currentAuction?.status === 'completed' || currentAuction?.status === 'active') return null;
+  if (currentAuction?.id === id && (currentAuction?.status === 'completed' || currentAuction?.status === 'active' || currentAuction?.status === 'paused')) return null;
 
   // ─── Handlers ───
   const handleStartAuction = async () => {
@@ -258,20 +264,14 @@ const Lobby = () => {
       setIsStarting(true);
       setActionError(null);
       try {
-        const isSolo = isSoloBotRoom(currentAuction?.players || []);
-        if (isSolo) {
-          await convertLobbyToSolo({
-            roomId: id,
-            user,
-            currentUserPlayer,
-            currentAuction,
-            server,
-            rtdbInstance: null,
-            navigate,
-          });
+        if (isLocalSolo) {
+          await startAuction(id);
+          navigate(withServerParam(`/auction/${id}`, SERVER_LOCAL));
           return;
         }
 
+        // Start cloud rooms directly on the authoritative PostgreSQL + WebSocket backend
+        // (including rooms filled with the 9 named AI bots — never hijack to local SOLO or hit admin DELETE).
         await startAuction(id);
         navigate(withServerParam(`/auction/${id}`, server));
       } catch (error) {
@@ -316,40 +316,39 @@ const Lobby = () => {
 
   const handleGuestSignIn = async (e) => {
     e.preventDefault();
-    if (!guestName.trim()) return;
-    setIsUpdatingSettings(true);
-    setActionError(null);
-    try {
-      await loginAsGuest(guestName);
-    } catch (error) {
-      console.error('[lobby] Guest sign-in failed', error);
-      setActionError('Could not join as a guest. Please try again.');
-    } finally {
-      setIsUpdatingSettings(false);
-    }
-  };
-
-  const handleEmailAuth = async (e) => {
-    e.preventDefault();
-    if (!authEmail.trim() || !authPassword) return;
-    if (isRegisterMode && !authName.trim()) {
-      setActionError('Please enter your manager name.');
+    const cleanName = guestName.trim();
+    if (cleanName.length < 2) {
+      setActionError('Enter at least 2 characters for your manager name.');
       return;
     }
     setIsUpdatingSettings(true);
     setActionError(null);
     try {
-      if (isRegisterMode) {
-        await registerWithEmail(authName.trim(), authEmail.trim(), authPassword);
-      } else {
-        await loginWithEmail(authEmail.trim(), authPassword);
-      }
+      await loginAsGuest(cleanName);
     } catch (error) {
-      console.error('[lobby] Email sign-in failed', error);
-      setActionError(error?.message || 'Email authentication failed. Please check credentials.');
+      console.error('[lobby] Guest sign-in failed', error);
+      setActionError(formatAuthError(error));
     } finally {
       setIsUpdatingSettings(false);
     }
+  };
+
+  const handleGoogleSignIn = async (credential) => {
+    if (isUpdatingSettings) return;
+    setIsUpdatingSettings(true);
+    setActionError(null);
+    try {
+      await loginWithGoogle(credential);
+    } catch (error) {
+      console.error('[lobby] Google sign-in failed', error);
+      setActionError(formatAuthError(error));
+    } finally {
+      setIsUpdatingSettings(false);
+    }
+  };
+
+  const handleGoogleError = (error) => {
+    setActionError(formatAuthError(error));
   };
 
   const copyLink = () => {
@@ -415,23 +414,23 @@ const Lobby = () => {
             <h2 className="text-2xl sm:text-3xl font-pixel uppercase tracking-tight text-white mb-2 drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)]">Joining Arena</h2>
             <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.25em] mb-6 sm:mb-8">Room ID: <span className="text-white font-mono font-bold">{id}</span></p>
 
-            {!isGuestMode && !isEmailMode ? (
+            {!isGuestMode ? (
               <div className="w-full space-y-3.5">
-                <button
-                  type="button"
-                  onClick={() => { setIsEmailMode(true); setIsRegisterMode(false); setActionError(null); }}
-                  className="w-full h-12 sm:h-14 bg-white text-black hover:bg-slate-200 rounded-xl flex items-center justify-center gap-2 transition-all font-black uppercase tracking-widest text-xs cursor-pointer active:scale-95 shadow-[0_10px_30px_rgba(255,255,255,0.08)]"
-                >
-                  Sign In with Email
-                </button>
+                <GoogleSignInButton
+                  onCredential={handleGoogleSignIn}
+                  onError={handleGoogleError}
+                  width={280}
+                  disabled={isUpdatingSettings}
+                />
 
-                <button
-                  type="button"
-                  onClick={() => { setIsEmailMode(true); setIsRegisterMode(true); setActionError(null); }}
-                  className="w-full h-12 bg-amber-400/15 border border-amber-400/30 rounded-xl flex items-center justify-center gap-2 text-amber-200 hover:bg-amber-400/25 transition-all font-black uppercase tracking-widest text-xs cursor-pointer"
-                >
-                  Create New Account
-                </button>
+                {isUpdatingSettings && (
+                  <div className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                    <Loader2 size={14} className="animate-spin" />
+                    Signing in...
+                  </div>
+                )}
+
+                {actionError && <p className="text-xs text-red-400 font-semibold">{actionError}</p>}
 
                 <div className="relative py-2 flex items-center justify-center">
                   <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-white/5" /></div>
@@ -439,73 +438,17 @@ const Lobby = () => {
                 </div>
 
                 <button
-                  onClick={() => setIsGuestMode(true)}
-                  className="w-full h-12 sm:h-14 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center gap-3 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20 transition-all font-black uppercase tracking-widest text-xs cursor-pointer active:scale-95"
+                  type="button"
+                  disabled={isUpdatingSettings}
+                  onClick={() => {
+                    setActionError(null);
+                    setIsGuestMode(true);
+                  }}
+                  className="w-full h-12 sm:h-14 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center gap-3 text-slate-300 hover:text-white hover:bg-white/10 hover:border-white/20 transition-all font-black uppercase tracking-widest text-xs cursor-pointer active:scale-95 disabled:opacity-50"
                 >
                   <Users size={18} /> Join as Guest
                 </button>
               </div>
-            ) : isEmailMode ? (
-              <form onSubmit={handleEmailAuth} className="w-full space-y-3 text-left">
-                <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-white/5 border border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setIsRegisterMode(false)}
-                    className={`py-2 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer ${!isRegisterMode ? 'bg-white text-black' : 'text-slate-400'}`}
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsRegisterMode(true)}
-                    className={`py-2 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer ${isRegisterMode ? 'bg-white text-black' : 'text-slate-400'}`}
-                  >
-                    Register
-                  </button>
-                </div>
-
-                {isRegisterMode && (
-                  <input
-                    type="text"
-                    value={authName}
-                    onChange={(e) => setAuthName(e.target.value)}
-                    placeholder="Manager Display Name"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-xs font-semibold"
-                  />
-                )}
-                <input
-                  type="email"
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="Email address"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-xs font-semibold"
-                />
-                <input
-                  type="password"
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  placeholder="Password"
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-xs font-semibold"
-                />
-
-                {actionError && <p className="text-xs text-red-400 font-semibold">{actionError}</p>}
-
-                <button
-                  type="submit"
-                  disabled={isUpdatingSettings}
-                  className="w-full h-12 bg-white hover:bg-slate-200 text-black rounded-xl font-black uppercase tracking-widest text-xs cursor-pointer"
-                >
-                  {isUpdatingSettings ? <Loader2 size={16} className="animate-spin mx-auto text-black" /> : (isRegisterMode ? 'Create Account' : 'Sign In')}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => { setIsEmailMode(false); setActionError(null); }}
-                  className="w-full text-[9px] font-black text-slate-500 hover:text-white uppercase tracking-[0.25em] pt-1 cursor-pointer text-center"
-                >
-                  ← Back to Options
-                </button>
-              </form>
             ) : (
               <form onSubmit={handleGuestSignIn} className="w-full space-y-4">
                 <div className="space-y-2 text-left">
@@ -514,11 +457,15 @@ const Lobby = () => {
                     type="text"
                     value={guestName}
                     onChange={(e) => setGuestName(e.target.value)}
+                    minLength={2}
+                    maxLength={50}
                     placeholder="e.g. THALA"
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3.5 text-white font-black uppercase text-sm tracking-[0.2em] placeholder:text-gray-700 focus:outline-none focus:border-white/30 transition-all"
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3.5 text-white font-black uppercase text-sm tracking-[0.2em] placeholder:text-gray-400 focus:outline-none focus:border-white/30 transition-all"
                     autoFocus
                   />
                 </div>
+
+                {actionError && <p className="text-xs text-red-400 font-semibold">{actionError}</p>}
 
                 <button
                   type="submit"
@@ -530,29 +477,41 @@ const Lobby = () => {
 
                 <button
                   type="button"
-                  onClick={() => setIsGuestMode(false)}
-                  className="w-full text-[9px] font-black text-slate-500 hover:text-white uppercase tracking-[0.3em] transition-colors pt-1 cursor-pointer"
+                  disabled={isUpdatingSettings}
+                  onClick={() => {
+                    setActionError(null);
+                    setIsGuestMode(false);
+                  }}
+                  className="w-full text-[9px] font-black text-slate-300 hover:text-white uppercase tracking-[0.3em] transition-colors pt-1 cursor-pointer"
                 >
                   ← Use Google Account
                 </button>
               </form>
             )}
+            <p className="mt-5 text-[11px] text-slate-300 text-center leading-relaxed">
+              By continuing, you confirm you are at least 13 years old and acknowledge our{' '}
+              <Link to="/terms" className="text-white underline hover:text-slate-200">Terms</Link>{' '}
+              and{' '}
+              <Link to="/privacy" className="text-white underline hover:text-slate-200">Privacy Policy</Link>.
+            </p>
           </div>
         </motion.div>
 
-        <button onClick={() => navigate('/')} className="mt-8 text-[10px] font-black text-slate-500 hover:text-white uppercase tracking-[0.3em] transition-all flex items-center gap-2 cursor-pointer">
+        <button onClick={() => navigate('/')} className="mt-8 text-[10px] font-black text-slate-300 hover:text-white uppercase tracking-[0.3em] transition-all flex items-center gap-2 cursor-pointer">
           <Home size={14} /> Back to Base
         </button>
       </div>
     );
   }
 
-  if (!serverReady || auctionLoading) {
+  if ((!serverReady || auctionLoading) && !roomError) {
     return <PageLoader text="Connecting to Lobby..." />;
   }
 
-  if (!currentAuction || currentAuction.status === 'cancelled') {
-    const isCancelled = currentAuction?.status === 'cancelled';
+  if (roomError || !currentAuction || ['cancelled', 'expired', 'offline'].includes(currentAuction.status)) {
+    const isCancelled = currentAuction?.status === 'cancelled' || roomError?.status === 'cancelled';
+    const isExpired = currentAuction?.status === 'expired' || currentAuction?.status === 'offline' || roomError?.code === 'ROOM_EXPIRED';
+    const isTransient = roomError?.status === 'timeout' || roomError?.status === 'unreachable';
     return (
       <div className="relative min-h-screen bg-transparent flex items-center justify-center p-6 text-white font-sans overflow-x-hidden">
         <PageBackground />
@@ -564,19 +523,33 @@ const Lobby = () => {
             <ShieldAlert size={32} />
           </div>
           <h2 className="text-2xl font-pixel uppercase tracking-tight text-white mb-2">
-            {isCancelled ? 'Room Closed' : 'Room Not Found'}
+            {isTransient ? 'Connection Timeout' : isCancelled ? 'Room Closed' : isExpired ? 'Room Expired' : 'Room Not Found'}
           </h2>
           <p className="text-slate-400 text-xs font-medium mb-6 leading-relaxed">
-            {isCancelled
-              ? `The host closed auction room #${id}. Return to home to join or create an auction.`
-              : `This auction room code (${id}) does not exist, has expired, or was closed by the host.`}
+            {roomError?.message
+              ? roomError.message
+              : isCancelled
+                ? `The host closed auction room #${id}. Return to home to join or create an auction.`
+                : isExpired
+                  ? `Auction room #${id} closed automatically after 5 minutes of inactivity or creator offline timeout.`
+                  : `This auction room code (${id}) does not exist, has expired, or was closed by the host.`}
           </p>
-          <button
-            onClick={() => navigate('/')}
-            className="w-full py-3.5 bg-white hover:bg-slate-200 text-black font-black uppercase tracking-widest text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer shadow-[0_10px_30px_rgba(255,255,255,0.08)]"
-          >
-            <Home size={16} /> Back to Base
-          </button>
+          <div className="flex flex-col sm:flex-row gap-3">
+            {isTransient && (
+              <button
+                onClick={() => joinAuction(id, user?.uid, server)}
+                className="flex-1 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-black font-black uppercase tracking-widest text-xs rounded-xl transition-all cursor-pointer"
+              >
+                Retry Connection
+              </button>
+            )}
+            <button
+              onClick={() => navigate('/')}
+              className="flex-1 py-3.5 bg-white hover:bg-slate-200 text-black font-black uppercase tracking-widest text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer shadow-[0_10px_30px_rgba(255,255,255,0.08)]"
+            >
+              <Home size={16} /> Back to Dashboard
+            </button>
+          </div>
         </motion.div>
       </div>
     );
@@ -685,18 +658,40 @@ const Lobby = () => {
               <span>SPECTATING</span>
             </div>
           )}
+          {socketStatus === 'reconnecting' && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/15 border border-amber-500/30 rounded-full text-amber-300 font-black text-[8px] sm:text-[9px] uppercase tracking-widest whitespace-nowrap shrink-0">
+              <div className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span>RECONNECTING</span>
+            </div>
+          )}
+          {!isAdmin && currentAuction?.hostExpiresAt && (
+            (() => {
+              const remSec = Math.max(0, Math.ceil((new Date(currentAuction.hostExpiresAt).getTime() - nowMs) / 1000));
+              const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+              const ss = String(remSec % 60).padStart(2, '0');
+              return (
+                <div className="flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 border border-amber-500/25 rounded-full text-amber-300 font-black text-[8px] sm:text-[9px] uppercase tracking-widest whitespace-nowrap shrink-0">
+                  <AlertTriangle size={11} />
+                  <span>Creator offline • closes in {mm}:{ss}</span>
+                </div>
+              );
+            })()
+          )}
         </div>
 
         {isAdmin && (
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              onClick={() => fillEmptyTeamsWithBots(id)}
-              className="shrink-0 px-2.5 sm:px-3 md:px-4 py-2 sm:py-2.5 md:py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl sm:rounded-2xl font-black text-[9px] sm:text-[10px] md:text-xs uppercase tracking-wider text-slate-300 hover:text-white transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer active:scale-95 whitespace-nowrap"
-              title="Add AI Bots to unassigned franchises"
-            >
-              <Zap size={12} className="text-slate-400 shrink-0 sm:w-[14px] sm:h-[14px]" />
-              <span>Fill Bots</span>
-            </button>
+            {!isLocalSolo && (
+              <button
+                onClick={() => fillEmptyTeamsWithBots(id)}
+                disabled={teamCount >= TEAMS.length}
+                className="shrink-0 px-2.5 sm:px-3 md:px-4 py-2 sm:py-2.5 md:py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl sm:rounded-2xl font-black text-[9px] sm:text-[10px] md:text-xs uppercase tracking-wider text-slate-300 hover:text-white transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer active:scale-95 whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+                title={teamCount >= TEAMS.length ? 'All 10 franchises assigned' : 'Add AI Bots to unassigned franchises'}
+              >
+                <Zap size={12} className="text-slate-400 shrink-0 sm:w-[14px] sm:h-[14px]" />
+                <span>Fill Bots</span>
+              </button>
+            )}
             <button
               onClick={handleStartAuction}
               disabled={isStarting || !canStartAuction}
@@ -854,28 +849,41 @@ const Lobby = () => {
             {/* Divider */}
             <div className="w-full h-px bg-white/5" />
 
-            {/* Share Section */}
-            <div>
-              <div className="flex items-center gap-2 mb-3 sm:mb-4">
-                <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Invite Players</h3>
-              </div>
-
-              <div className="flex gap-2 sm:gap-3">
-                <div className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 text-[11px] sm:text-xs text-slate-400 font-mono font-medium truncate flex items-center">
-                  {window.location.href}
+            {/* Share Section (multiplayer) or AI Room Ready Banner (local solo) */}
+            {isLocalSolo ? (
+              <div className="p-3.5 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/20">
+                <div className="flex items-center gap-2 mb-1">
+                  <Bot size={14} className="text-emerald-400 shrink-0" />
+                  <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">9 Named AI Bots Ready</h3>
                 </div>
-                <button onClick={copyLink} className="p-2.5 sm:p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all border border-white/5 relative group/copy cursor-pointer text-slate-300 hover:text-white" title="Copy Link">
-                  {copied ? <CheckCircle2 size={16} className="text-emerald-400 sm:w-[18px] sm:h-[18px]" /> : <Copy size={16} className="group-hover/copy:scale-110 transition-transform sm:w-[18px] sm:h-[18px]" />}
-                </button>
-                <button
-                  onClick={shareWhatsApp}
-                  className="p-2.5 sm:p-3 bg-[#25D366]/5 hover:bg-[#25D366]/10 rounded-xl transition-all border border-[#25D366]/10 text-[#25D366] group/wa cursor-pointer"
-                  title="Share to WhatsApp"
-                >
-                  <MessageSquare size={16} className="group-hover/wa:scale-110 transition-transform sm:w-[18px] sm:h-[18px]" />
-                </button>
+                <p className="text-[10px] text-slate-300 leading-relaxed">
+                  Private offline AI room. Review all 9 strategists on the right, then click <strong className="text-white">Start Auction</strong>.
+                </p>
               </div>
-            </div>
+            ) : (
+              <div>
+                <div className="flex items-center gap-2 mb-3 sm:mb-4">
+                  <h3 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Invite Players</h3>
+                </div>
+
+                <div className="flex gap-2 sm:gap-3">
+                  <div className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 text-[11px] sm:text-xs text-slate-400 font-mono font-medium truncate flex items-center">
+                    {window.location.href}
+                  </div>
+                  <button onClick={copyLink} className="p-2.5 sm:p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all border border-white/5 relative group/copy cursor-pointer text-slate-300 hover:text-white" title="Copy Link">
+                    {copied ? <CheckCircle2 size={16} className="text-emerald-400 sm:w-[18px] sm:h-[18px]" /> : <Copy size={16} className="group-hover/copy:scale-110 transition-transform sm:w-[18px] sm:h-[18px]" />}
+                  </button>
+                  <button
+                    onClick={shareWhatsApp}
+                    className="p-2.5 sm:p-3 bg-[#25D366]/5 hover:bg-[#25D366]/10 rounded-xl transition-all border border-[#25D366]/10 text-[#25D366] group/wa cursor-pointer"
+                    title="Share to WhatsApp"
+                    aria-label="Share room invite on WhatsApp"
+                  >
+                    <MessageSquare size={16} className="group-hover/wa:scale-110 transition-transform sm:w-[18px] sm:h-[18px]" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Divider */}
             <div className="w-full h-px bg-white/5" />
@@ -927,7 +935,16 @@ const Lobby = () => {
                       </span>
                     )}
                   </span>
-                  <span className="text-[9px] font-black uppercase tracking-widest">{tab.id === 'players' ? `${tab.label} (${players.length})` : tab.label}</span>
+                  <span className="text-[9px] font-black uppercase tracking-widest">
+                    {tab.id === 'players'
+                      ? `${tab.label} (${players.length}) • ${players.filter((p) => {
+                          if (p.isBot || p.id.startsWith('bot_')) return false;
+                          if (isLocalSolo && p.id === user?.uid) return true;
+                          if (p.id === user?.uid && socketStatus === 'reconnecting') return false;
+                          return p.presenceStatus === 'online' || p.isOnline;
+                        }).length} Online`
+                      : tab.label}
+                  </span>
                 </button>
               ))}
             </div>
@@ -967,19 +984,43 @@ const Lobby = () => {
                               </div>
                               <p className="text-[9px] text-slate-500 font-bold uppercase tracking-[0.15em] sm:tracking-[0.2em] mt-0.5 truncate">
                                 {playerTeam?.name || (player.team === '' ? 'CALIBRATING...' : player.team)}
+                                {(player.isBot || player.id.startsWith('bot_')) && player.personalityLabel ? ` • ${player.personalityLabel}` : ''}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex items-center justify-between sm:justify-end w-full sm:w-auto pt-2 sm:pt-0 border-t border-white/5 sm:border-0 gap-3">
                             <div className="flex items-center gap-1.5 sm:flex-col sm:items-end">
-                              <div className={`w-1.5 h-1.5 rounded-full ${player.isBot || player.isOnline ? 'bg-emerald-400' : 'bg-gray-700'}`} />
-                              <span className={`text-[8px] font-black uppercase tracking-wider ${player.isBot || player.isOnline ? 'text-emerald-400' : 'text-gray-600'}`}>
-                                {player.isBot ? 'ACTIVE BOT' : player.isOnline ? 'ONLINE' : 'OFFLINE'}
-                              </span>
+                              {(() => {
+                                const isBot = Boolean(player.isBot || player.id.startsWith('bot_'));
+                                const st = isBot || (isLocalSolo && player.id === user?.uid)
+                                  ? 'online'
+                                  : player.id === user?.uid && socketStatus === 'reconnecting'
+                                  ? 'reconnecting'
+                                  : player.presenceStatus || (player.isOnline ? 'online' : 'offline');
+                                const dotCls = st === 'online'
+                                  ? 'bg-emerald-400'
+                                  : st === 'reconnecting'
+                                  ? 'bg-amber-400 animate-pulse'
+                                  : 'bg-gray-600';
+                                const textCls = st === 'online'
+                                  ? 'text-emerald-400'
+                                  : st === 'reconnecting'
+                                  ? 'text-amber-300'
+                                  : 'text-gray-500';
+                                const label = isBot ? 'ACTIVE BOT' : st.toUpperCase();
+                                return (
+                                  <>
+                                    <div className={`w-1.5 h-1.5 rounded-full ${dotCls}`} />
+                                    <span className={`text-[8px] font-black uppercase tracking-wider ${textCls}`}>
+                                      {label}
+                                    </span>
+                                  </>
+                                );
+                              })()}
                             </div>
 
-                            {isAdmin && (player.isBot || player.id.startsWith('bot_')) && (
+                            {isAdmin && !isLocalSolo && (player.isBot || player.id.startsWith('bot_')) && (
                               <button
                                 onClick={() => removeBotTeam(id, player.id)}
                                 className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all border border-transparent hover:border-red-500/20 cursor-pointer"
@@ -1065,13 +1106,21 @@ const Lobby = () => {
 
                 {/* Feature Cards Grid */}
                 <div className="grid grid-cols-1 gap-2.5 sm:gap-3">
-                  {/* Tile 1 */}
-                  <div className="flex items-start gap-2.5 sm:gap-3.5 p-3 sm:p-3.5 bg-white/[0.02] border border-white/5 rounded-xl hover:border-white/10 transition-colors">
-                    <div>
-                      <h4 className="text-[11px] sm:text-xs font-black uppercase tracking-widest text-white mb-0.5">Smart Bidding Engine</h4>
-                      <p className="text-[10px] sm:text-[11px] text-slate-400 leading-relaxed">
-                        Bots evaluate players using base price, star tier, role demand, and team bias — e.g., <span className="text-slate-200 font-bold">MI</span> chases pace bowlers, <span className="text-slate-200 font-bold">CSK</span> prioritizes all-rounders, and <span className="text-slate-200 font-bold">RCB</span> bids aggressively on marquee batsmen.
-                      </p>
+                  {/* Tile 1: 9 Named AI Personalities */}
+                  <div className="p-3 sm:p-3.5 bg-white/[0.02] border border-white/5 rounded-xl">
+                    <h4 className="text-[11px] sm:text-xs font-black uppercase tracking-widest text-white mb-2">Meet the 9 AI Strategists</h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {AI_BOT_ROSTER.map((bot) => (
+                        <div key={bot.key} className="p-2 rounded-lg bg-black/30 border border-white/5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-black text-white">{bot.name}</span>
+                            <span className="text-[8px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded shrink-0">
+                              {bot.personalityLabel}
+                            </span>
+                          </div>
+                          <p className="text-[9px] text-slate-400 leading-snug mt-1">{bot.description}</p>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
@@ -1189,7 +1238,7 @@ const Lobby = () => {
                       {TEAMS.find(t => t.id === inspectingRetentionsTeam)?.name || inspectingRetentionsTeam}
                     </h3>
                     <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      TATA IPL 2027 Official Retentions
+                      IPL 2027 Retained Core (Fan Simulation)
                     </p>
                   </div>
                 </div>

@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, Globe } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { isUserAdmin } from '../../lib/adminAuth';
+import { openCookiePreferences } from '../../lib/cookieConsent';
 
 const staggerContainer = {
   hidden: { opacity: 0 },
@@ -96,7 +97,7 @@ export default function Footer20() {
               <p className="text-[11px] text-gray-400">
                 Full-Stack Web and Mobile Application
               </p>
-              <p className="text-[11px] text-gray-500 uppercase tracking-wider pt-1">
+              <p className="text-[11px] text-gray-400 uppercase tracking-wider pt-1">
                 © {currentYear} IPL Auction • Apache-2.0 License
               </p>
             </div>
@@ -195,6 +196,23 @@ export default function Footer20() {
                 </li>
                 <li>
                   <Link
+                    to="/cookie-policy"
+                    className="text-[14px] text-gray-400 hover:text-white transition-colors"
+                  >
+                    Cookie Policy
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={openCookiePreferences}
+                    className="text-[14px] text-gray-400 hover:text-white transition-colors text-left cursor-pointer"
+                  >
+                    Cookie Preferences
+                  </button>
+                </li>
+                <li>
+                  <Link
                     to="/credits"
                     className="text-[14px] text-gray-400 hover:text-white transition-colors"
                   >
@@ -253,12 +271,12 @@ export default function Footer20() {
         {/* Non-Affiliation Legal Disclaimer */}
         <motion.div
           {...itemProps}
-          className="pt-6 pb-8 border-t border-white/[0.06] text-xs text-gray-500 leading-relaxed max-w-4xl space-y-2"
+          className="pt-6 pb-8 border-t border-white/[0.06] text-xs text-gray-400 leading-relaxed max-w-4xl space-y-2"
         >
           <p>
-            <strong className="text-gray-400 font-medium">Disclaimer:</strong> IPL Auction is an independent, fan-made tactical cricket simulation game developed strictly for educational and portfolio purposes. It is not affiliated with, endorsed by, sponsored by, or associated with the Board of Control for Cricket in India (BCCI), the Indian Premier League (IPL), or any participating franchise. All team names, logos, player names, and associated trademarks remain the sole intellectual property of their respective rights holders.
+            <strong className="text-gray-200 font-medium">Disclaimer:</strong> IPL Auction is an independent, fan-made tactical cricket simulation game developed strictly for educational and portfolio purposes. It is not affiliated with, endorsed by, sponsored by, or associated with the Board of Control for Cricket in India (BCCI), the Indian Premier League (IPL), or any participating franchise. All team names, logos, player names, and associated trademarks remain the sole intellectual property of their respective rights holders.
           </p>
-          <p className="text-[11px] text-gray-500">
+          <p className="text-[11px] text-gray-400">
             Licensed under the Apache License 2.0. Originally based on CrickAuction by Shaurya Upadhyay; customized, rebranded, and expanded by Vangimalla Roopeswara Sai Reddy.
           </p>
         </motion.div>

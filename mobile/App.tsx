@@ -18,6 +18,7 @@ import { ProfileSettingsScreen } from './src/screens/ProfileSettingsScreen';
 import { LobbyScreen } from './src/screens/LobbyScreen';
 import { AuctionArenaScreen } from './src/screens/AuctionArenaScreen';
 import { SummaryScreen } from './src/screens/SummaryScreen';
+import { AdminScreen } from './src/screens/AdminScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -90,6 +91,7 @@ function RootNavigator() {
             <Stack.Screen name="Lobby" component={LobbyScreen} />
             <Stack.Screen name="AuctionArena" component={AuctionArenaScreen} />
             <Stack.Screen name="Summary" component={SummaryScreen} />
+            <Stack.Screen name="Admin" component={AdminScreen} />
           </Stack.Navigator>
         )}
       </NavigationContainer>

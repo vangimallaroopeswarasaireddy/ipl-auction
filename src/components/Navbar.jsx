@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Sun, Moon, LogOut, Users, BookOpen, Info, Home, LifeBuoy } from 'lucide-react';
+import { Glass, Button } from 'glisse';
 import GithubStarButton from './GithubStarButton';
 import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,7 +20,7 @@ const Navbar = () => {
   const location = useLocation();
 
   return (
-    <header className="relative z-50 w-full bg-transparent border-b border-white/[0.06]">
+    <header className="relative z-50 w-full glisse-header">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
         {/* Brand Wordmark */}
         <Link
@@ -37,65 +38,75 @@ const Navbar = () => {
           <span>IPL Auction</span>
         </Link>
 
-        {/* Primary Desktop Navigation */}
-        <nav
-          aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-1 rounded-full bg-white/[0.03] border border-white/10 px-1.5 py-1 backdrop-blur-md"
+        {/* Primary Desktop Navigation (Glisse Liquid Glass Pill) */}
+        <Glass
+          variant="regular"
+          style={{ borderRadius: 9999, padding: '4px 6px' }}
+          className="hidden lg:flex items-center"
         >
-          {NAV_ITEMS.map(({ to, label, icon }) => {
-            const Icon = icon;
-            const active =
-              to === '/' ? location.pathname === '/' : location.pathname.startsWith(to);
-            return (
-              <Link
-                key={to}
-                to={to}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${
-                  active
-                    ? 'bg-white text-black shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
-                }`}
-              >
-                <Icon size={13} />
-                <span>{label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+          <nav aria-label="Primary navigation" className="flex items-center gap-1">
+            {NAV_ITEMS.map(({ to, label, icon }) => {
+              const Icon = icon;
+              const active =
+                to === '/' ? location.pathname === '/' : location.pathname.startsWith(to);
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                    active ? 'glisse-nav-active' : 'glisse-nav-link'
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </Glass>
 
         {/* Right Controls */}
         <div className="flex items-center gap-2 sm:gap-2.5">
           {/* Mobile Quick Links */}
           <Link
             to="/players"
-            className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-[11px] font-semibold text-slate-200 hover:text-white transition-colors"
+            className="lg:hidden glisse-step-chip inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-semibold text-slate-200 hover:text-white transition-colors"
             title="Browse Players Pool"
           >
             <Users size={13} />
             <span>Players</span>
           </Link>
 
-          {/* Dark / Light Theme Toggle */}
-          <button
-            type="button"
+          {/* Dark / Light Theme Toggle (Glisse circular icon button) */}
+          <Button
             onClick={toggleTheme}
             aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
             title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-amber-300 transition-all cursor-pointer active:scale-95"
-          >
-            {isDark ? <Sun size={15} /> : <Moon size={15} className="text-slate-700" />}
-          </button>
+            icon={
+              isDark ? (
+                <Sun size={15} className="text-amber-300" />
+              ) : (
+                <Moon size={15} className="text-slate-700" />
+              )
+            }
+            size="md"
+            style={{ width: 36, height: 36 }}
+          />
 
           {user && (
-            <button
-              type="button"
+            <Button
               onClick={logout}
+              size="md"
+              aria-label={`Sign out ${user.displayName || user.email || 'Manager'}`}
               title={`Signed in as ${user.displayName || user.email || 'Manager'} — Sign out`}
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-red-500/15 border border-white/10 hover:border-red-500/30 text-[11px] font-semibold text-slate-300 hover:text-red-300 transition-all cursor-pointer"
+              className="hidden sm:inline-flex"
             >
-              <span className="max-w-[90px] truncate">{user.displayName || 'Manager'}</span>
-              <LogOut size={12} />
-            </button>
+              <span className="max-w-[90px] truncate text-xs font-semibold">
+                {user.displayName || 'Manager'}
+              </span>
+              <LogOut size={12} style={{ marginLeft: 4 }} />
+            </Button>
           )}
 
           <GithubStarButton />

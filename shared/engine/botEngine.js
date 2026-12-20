@@ -1,5 +1,5 @@
 import { IPL_PLAYERS } from '../data/players.js';
-import { TEAMS } from '../data/teams.js';
+import { TEAMS, getBotProfileByName } from '../data/teams.js';
 import { countOverseas, isOverseasPlayer, toFiniteNumber } from './auctionDisplay.js';
 import { getNextBidAmount } from './auctionRules.js';
 
@@ -91,9 +91,47 @@ const TEAM_PREFERENCES = {
   },
 };
 
+function getBotIdentity(botTeam = {}) {
+  const teamObj = TEAMS.find((t) => t.id === botTeam.teamId);
+  const rawName = botTeam.botName || botTeam.name || botTeam.participant_name || teamObj?.botName || (teamObj ? `${teamObj.name} Bot` : 'AI Bot');
+  const profile = getBotProfileByName(rawName);
+  const personalityKey = botTeam.personalityKey || botTeam.archetype || profile?.personalityKey || null;
+  const personalityLabel = botTeam.personalityLabel || profile?.personalityLabel || null;
+  return {
+    botName: profile?.name || rawName,
+    personalityKey,
+    personalityLabel,
+  };
+}
+
+function getPlayerPriorityScore(player = {}) {
+  const rating = Number(player.rating) || 75;
+  const set = player.set || '';
+  if (set === 'Marquee Set 1' || set === 'Legends' || rating >= 88) return 'high';
+  if (set === 'Set 1' || set === 'AL1' || set === 'WK1' || set === 'FA1' || rating >= 82) return 'medium';
+  return 'normal';
+}
+
+/**
+ * Resolves the current Zigzag phase ('aggressive' | 'cautious').
+ * Alternates explicitly when a previous phase is supplied, and falls back to
+ * a deterministic hash of player + bid step so stateless calls still oscillate.
+ */
+export function resolveZigzagPhase({ player, botTeam, currentBid = 0 } = {}) {
+  if (botTeam?.zigzagPhase === 'aggressive' || botTeam?.zigzagPhase === 'cautious') {
+    return botTeam.zigzagPhase;
+  }
+  const key = `${botTeam?.userId || botTeam?.teamId || 'sai'}:${player?.id || 'lot'}:${Math.round(toFiniteNumber(currentBid, 0) * 4)}`;
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return hash % 2 === 0 ? 'aggressive' : 'cautious';
+}
+
 /**
  * Computes a bot's max valuation for a player.
- * Returns a value in Cr that varies per team, per player, and per auction run.
+ * Returns a value in Cr that varies per team, per personality, per player, and per auction run.
  */
 export function computeBotValuation({
   player,
@@ -101,6 +139,7 @@ export function computeBotValuation({
   squadLimit = 25,
   budgetRemaining,
   initialBudget = 120,
+  currentBid = 0,
   randomFn = Math.random,
 }) {
   const basePrice = toFiniteNumber(player.basePrice, 0.30);
@@ -136,19 +175,18 @@ export function computeBotValuation({
   const squad = botTeam.squad || [];
   const squadCount = squad.length;
   let roleNeedMult = 1.0;
+  let roleCount = 0;
+  for (const s of squad) {
+    const pid = typeof s === 'string' ? s : s?.id;
+    const sRole = typeof s === 'object' && s?.role ? s.role : null;
+    const pInfo = sRole ? null : IPL_PLAYERS.find((p) => p.id === pid);
+    const role = sRole || pInfo?.role;
+    if (role === player.role) {
+      roleCount++;
+    }
+  }
 
   if (squadCount >= 2) {
-    let roleCount = 0;
-    for (const s of squad) {
-      const pid = typeof s === 'string' ? s : s?.id;
-      const sRole = typeof s === 'object' && s?.role ? s.role : null;
-      const pInfo = sRole ? null : IPL_PLAYERS.find((p) => p.id === pid);
-      const role = sRole || pInfo?.role;
-      if (role === player.role) {
-        roleCount++;
-      }
-    }
-
     if (player.role === 'Wicket-Keeper' && roleCount === 0) {
       roleNeedMult = squadCount >= 4 ? 1.40 : 1.20;
     } else if (player.role === 'Bowler' && roleCount <= 1 && squadCount >= 5) {
@@ -163,7 +201,7 @@ export function computeBotValuation({
     }
   }
 
-  // 5. Team preferences & manager archetypes
+  // 5. Team preferences & individual bot personalities
   const prefs = TEAM_PREFERENCES[teamId] || {};
   let personalityMult = 1.0;
   if (prefs.roles && prefs.roles[player.role]) {
@@ -173,7 +211,8 @@ export function computeBotValuation({
     personalityMult *= prefs.sets[set];
   }
 
-  let archetype = botTeam.archetype;
+  const { personalityKey } = getBotIdentity(botTeam);
+  let archetype = personalityKey || botTeam.archetype;
   if (!archetype && botTeam.auctionId) {
     const ARCHETYPES = ['star_hunter', 'moneyball', 'bowling_first', 'balanced'];
     let hash = 0;
@@ -182,13 +221,70 @@ export function computeBotValuation({
     archetype = ARCHETYPES[hash % ARCHETYPES.length];
   }
   if (!archetype) archetype = prefs.personality || 'balanced';
+
+  const priority = getPlayerPriorityScore(player);
+  const zigzagPhase = archetype === 'zigzag'
+    ? resolveZigzagPhase({ player, botTeam, currentBid })
+    : null;
+  const purseRatio = initialBudget > 0 ? budgetRemaining / initialBudget : 1;
+  const slotsLeft = squadLimit - squadCount;
+
   let archetypeMult = 1.0;
-  if (archetype === 'star_hunter' || archetype === 'aggressive') {
-    if (rating >= 88) archetypeMult = 1.20;
-    else if (rating < 76) archetypeMult = 0.85;
-  } else if (archetype === 'moneyball' || archetype === 'value') {
-    if (rating >= 78 && rating <= 86) archetypeMult = 1.15;
-    else if (rating >= 90) archetypeMult = 0.90;
+  let maxCapPercent = 0.35;
+
+  if (archetype === 'zigzag') {
+    if (zigzagPhase === 'aggressive') {
+      archetypeMult = priority === 'high' ? 1.32 : priority === 'medium' ? 1.20 : 1.08;
+      maxCapPercent = 0.40;
+    } else {
+      archetypeMult = priority === 'high' ? 0.92 : 0.80;
+      maxCapPercent = 0.28;
+    }
+    if (purseRatio < 0.30) {
+      archetypeMult *= 0.85;
+      maxCapPercent = Math.min(maxCapPercent, 0.24);
+    }
+  } else if (archetype === 'star_hunter' || archetype === 'aggressive') {
+    if (rating >= 88 || priority === 'high') archetypeMult = 1.25;
+    else if (rating >= 80) archetypeMult = 1.10;
+    else archetypeMult = 0.90;
+    maxCapPercent = 0.45;
+  } else if (archetype === 'conservative') {
+    archetypeMult = priority === 'high' ? 0.92 : 0.84;
+    maxCapPercent = 0.24;
+  } else if (archetype === 'specialist') {
+    const isSpecialistRole =
+      player.role === 'All-Rounder' || player.role === 'Wicket-Keeper' || (player.role === 'Bowler' && rating >= 80);
+    if (roleCount === 0 && (player.role === 'Wicket-Keeper' || player.role === 'All-Rounder')) {
+      archetypeMult = 1.32;
+    } else if (isSpecialistRole) {
+      archetypeMult = 1.20;
+    } else {
+      archetypeMult = 0.84;
+    }
+    maxCapPercent = 0.36;
+  } else if (archetype === 'strategic' || archetype === 'moneyball' || archetype === 'value') {
+    if (rating >= 78 && rating <= 86) archetypeMult = 1.18;
+    else if (rating >= 90) archetypeMult = 0.88;
+    else archetypeMult = 0.96;
+    maxCapPercent = 0.30;
+  } else if (archetype === 'competitive') {
+    archetypeMult = currentBid > 0 && rating >= 79 ? 1.20 : 1.06;
+    maxCapPercent = 0.40;
+  } else if (archetype === 'budget') {
+    archetypeMult = priority === 'high' ? 0.78 : 0.84;
+    maxCapPercent = 0.22;
+  } else if (archetype === 'adaptive') {
+    if (purseRatio >= 0.70 && (priority === 'high' || roleCount === 0)) {
+      archetypeMult = 1.22;
+      maxCapPercent = 0.38;
+    } else if (purseRatio < 0.35 || slotsLeft <= 4) {
+      archetypeMult = 0.86;
+      maxCapPercent = 0.25;
+    } else {
+      archetypeMult = 1.02;
+      maxCapPercent = 0.33;
+    }
   } else if (archetype === 'bowling_first') {
     if (player.role === 'Bowler') archetypeMult = 1.25;
     else if (player.role === 'All-Rounder') archetypeMult = 1.10;
@@ -196,11 +292,10 @@ export function computeBotValuation({
 
   // 6. Per-bot random willingness & auction stage pacing
   const willingnessFactor = tier.base + randomFn() * (tier.max - tier.base);
-  const budgetUsed = 1 - (budgetRemaining / (initialBudget || 120));
-  const urgencyBoost = 1.0 + budgetUsed * 0.25;
+  const budgetUsed = 1 - purseRatio;
+  const urgencyBoost = 1.0 + budgetUsed * (archetype === 'budget' ? 0.08 : 0.25);
 
   // 7. Squad completion pressure
-  const slotsLeft = squadLimit - squadCount;
   const squadUrgency = slotsLeft <= 3 ? 1.15 : 1.0;
 
   // 8. Final max valuation calculation
@@ -208,14 +303,12 @@ export function computeBotValuation({
   let maxVal = effectiveBase * willingnessFactor * ratingMult * loyaltyMult * roleNeedMult * personalityMult * archetypeMult * urgencyBoost * squadUrgency;
 
   // Spend cap safeguards
-  const maxCapPercent = (archetype === 'star_hunter' || prefs.personality === 'aggressive') ? 0.45
-    : (archetype === 'moneyball' || prefs.personality === 'conservative') ? 0.26
-    : 0.35;
   maxVal = Math.min(maxVal, budgetRemaining * maxCapPercent);
 
-  // Reserve budget safety: minimum 0.30 Cr per remaining slot
+  // Reserve budget safety: minimum 0.30 Cr per remaining slot (0.45 Cr for budget-focused bots)
+  const reservePerSlot = archetype === 'budget' ? 0.45 : 0.30;
   if (slotsLeft > 1) {
-    const maxAffordable = Math.max(basePrice, budgetRemaining - (slotsLeft - 1) * 0.30);
+    const maxAffordable = Math.max(basePrice, budgetRemaining - (slotsLeft - 1) * reservePerSlot);
     maxVal = Math.min(maxVal, maxAffordable);
   }
 
@@ -224,19 +317,10 @@ export function computeBotValuation({
 }
 
 /**
- * Evaluates whether a Bot Team should place a bid on the current auction player.
- *
- * @param {Object} params
- * @param {Object} params.player - Current IPL player object
- * @param {number} params.currentBid - Current live bid amount in Cr
- * @param {string} params.highBidderId - User ID of current highest bidder
- * @param {Object} params.botTeam - Team state for this bot (budgetRemaining, squad)
- * @param {number} params.squadLimit - Room squad size limit (e.g. 25, 11, 5)
- * @param {number} params.overseasLimit - Overseas quota (e.g. 8, 4, 2)
- * @param {number} params.initialBudget - Starting budget for the auction mode
- * @returns {Object|null} Bid decision object if bot should bid, or null
+ * Evaluates a bot's bidding decision and returns a structured action result
+ * (including natural pass / limit messages and next Zigzag phase).
  */
-export function evaluateBotBid({
+export function evaluateBotAction({
   player,
   currentBid,
   highBidderId,
@@ -246,23 +330,53 @@ export function evaluateBotBid({
   initialBudget = 120.0,
   randomFn = Math.random,
 }) {
-  if (!player || !botTeam) return null;
+  if (!player || !botTeam) {
+    return { shouldBid: false, reason: 'invalid_input', message: null };
+  }
 
   const botUserId = botTeam.userId;
   const teamId = botTeam.teamId;
+  const { botName, personalityKey, personalityLabel } = getBotIdentity(botTeam);
+  const effectivePersonality = personalityKey || 'balanced';
+  const currentZigzagPhase = effectivePersonality === 'zigzag'
+    ? resolveZigzagPhase({ player, botTeam, currentBid })
+    : null;
+  const nextZigzagPhase = effectivePersonality === 'zigzag'
+    ? (currentZigzagPhase === 'aggressive' ? 'cautious' : 'aggressive')
+    : null;
+
+  const skip = (reason, message, extra = {}) => ({
+    shouldBid: false,
+    botUserId,
+    botName,
+    teamId,
+    personality: effectivePersonality,
+    personalityLabel,
+    zigzagPhase: currentZigzagPhase,
+    nextZigzagPhase,
+    reason,
+    message,
+    ...extra,
+  });
 
   // 1. Don't outbid yourself
-  if (highBidderId === botUserId) return null;
+  if (highBidderId === botUserId) {
+    return skip('self_leading', null);
+  }
 
   // 2. Squad size limit check
   const currentSquad = botTeam.squad || [];
-  if (currentSquad.length >= squadLimit) return null;
+  if (currentSquad.length >= squadLimit) {
+    return skip('squad_full', `${botName} passed on this player.`);
+  }
 
   // 3. Overseas limit check
   const isOverseas = isOverseasPlayer(player);
   if (isOverseas) {
     const currentOverseasCount = countOverseas(currentSquad, IPL_PLAYERS);
-    if (currentOverseasCount >= overseasLimit) return null;
+    if (currentOverseasCount >= overseasLimit) {
+      return skip('overseas_limit', `${botName} passed on this player.`);
+    }
   }
 
   // 4. Role Balance Check — soft caps to avoid over-stacking one role
@@ -274,57 +388,97 @@ export function evaluateBotBid({
     return role === player.role ? acc + 1 : acc;
   }, 0);
   const maxPerRole = squadLimit <= 5 ? 3 : squadLimit <= 11 ? 5 : 9;
-  if (currentRoleCount >= maxPerRole && slotsRemaining > 1) return null;
+  if (currentRoleCount >= maxPerRole && slotsRemaining > 1) {
+    return skip('role_cap', `${botName} passed on this player.`);
+  }
 
   // 5. Calculate the next incremental bid amount
   const nextBid = getNextBidAmount(player, currentBid);
 
   // 6. Budget check
   const budgetRemaining = botTeam.budgetRemaining ?? initialBudget;
-  if (budgetRemaining < nextBid) return null;
+  if (budgetRemaining < nextBid) {
+    return skip('limit_reached', `${botName} has reached his bidding limit.`, { nextBid });
+  }
 
   // Reserve budget safety: ensure enough average budget for remaining slots
   const remainingAfterBid = budgetRemaining - nextBid;
-  if (slotsRemaining > 1 && (remainingAfterBid / (slotsRemaining - 1)) < 0.30) {
-    return null; // protect purse for remaining squad slots
+  const reservePerSlot = effectivePersonality === 'budget' ? 0.45 : 0.30;
+  if (slotsRemaining > 1 && (remainingAfterBid / (slotsRemaining - 1)) < reservePerSlot) {
+    return skip('limit_reached', `${botName} has reached his bidding limit.`, { nextBid });
   }
 
-  // 7. Compute this bot's max valuation for this player (varies per team + per run)
+  // 7. Compute this bot's max valuation for this player (varies per team, personality + run)
   const maxValuation = computeBotValuation({
     player,
-    botTeam,
+    botTeam: currentZigzagPhase ? { ...botTeam, zigzagPhase: currentZigzagPhase } : botTeam,
     squadLimit,
     budgetRemaining,
     initialBudget,
+    currentBid,
     randomFn,
   });
 
   // 8. Bidding decision — only bid if next bid is within valuation
-  if (nextBid > maxValuation) return null;
+  if (nextBid > maxValuation) {
+    return skip('limit_reached', `${botName} has reached his bidding limit.`, { nextBid, maxValuation });
+  }
 
-  // 9. Graduated willingness — as price climbs toward max, bot gets progressively
-  //    less likely to bid (simulates hesitation / second thoughts mid-auction)
+  // 9. Graduated willingness shaped by personality
   const priceRatio = nextBid / maxValuation; // 0 = cheap, 1 = at max
   let baseBidChance = priceRatio < 0.50 ? 0.95   // well below max → almost always bid
-    : priceRatio < 0.70 ? 0.82                      // mid-range → usually bid
-    : priceRatio < 0.85 ? 0.65                      // getting pricey → sometimes drop
-    : 0.40;                                          // near ceiling → coin-flip drop-off
+    : priceRatio < 0.70 ? 0.82                   // mid-range → usually bid
+    : priceRatio < 0.85 ? 0.65                   // getting pricey → sometimes drop
+    : 0.40;                                      // near ceiling → coin-flip drop-off
+
+  if (effectivePersonality === 'zigzag') {
+    baseBidChance += currentZigzagPhase === 'aggressive' ? 0.12 : -0.18;
+  } else if (effectivePersonality === 'aggressive') {
+    baseBidChance += 0.10;
+  } else if (effectivePersonality === 'conservative') {
+    baseBidChance -= priceRatio >= 0.65 ? 0.16 : 0.08;
+  } else if (effectivePersonality === 'competitive' && currentBid > 0) {
+    baseBidChance += 0.14;
+  } else if (effectivePersonality === 'budget') {
+    baseBidChance -= priceRatio >= 0.60 ? 0.18 : 0.06;
+  }
 
   // Franchise loyalty tenacity: team fights harder near ceiling for their own icon
   const isLoyalFranchise = Boolean(
     player.team && teamId && player.team.trim().toUpperCase() === teamId.trim().toUpperCase()
   );
   if (isLoyalFranchise && priceRatio >= 0.70) {
-    baseBidChance = Math.min(0.90, baseBidChance + 0.20);
+    baseBidChance = Math.min(0.92, baseBidChance + 0.20);
+  }
+  baseBidChance = Math.max(0.08, Math.min(0.98, baseBidChance));
+
+  if (randomFn() > baseBidChance) {
+    return skip('passed', `${botName} passed on this player.`, { nextBid, maxValuation });
   }
 
-  if (randomFn() > baseBidChance) return null;
-
+  const isIncrease = Boolean(highBidderId && toFiniteNumber(currentBid, 0) > 0);
   return {
     shouldBid: true,
     botUserId,
+    botName,
     teamId,
+    personality: effectivePersonality,
+    personalityLabel,
+    zigzagPhase: currentZigzagPhase,
+    nextZigzagPhase,
+    action: isIncrease ? 'increase' : 'bid',
+    reason: null,
     nextBid,
     maxValuation,
+    message: isIncrease ? `${botName} increased the bid.` : `${botName} placed a bid.`,
   };
+}
+
+/**
+ * Evaluates whether a Bot Team should place a bid on the current auction player.
+ * Preserves the legacy contract: returns the decision object on bid, or null otherwise.
+ */
+export function evaluateBotBid(params) {
+  const decision = evaluateBotAction(params);
+  return decision?.shouldBid ? decision : null;
 }

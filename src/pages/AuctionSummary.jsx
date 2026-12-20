@@ -537,7 +537,9 @@ const AuctionSummary = () => {
                             </div>
                             <div className="text-left min-w-0">
                               <h3 className="text-base sm:text-xl font-pixel uppercase tracking-tight text-white group-hover:text-slate-200 transition-colors truncate">{t.name}</h3>
-                              <p className="text-[8px] sm:text-[9px] font-pixel text-slate-400 uppercase tracking-wider leading-none mt-1 truncate">Managed by {manager?.name || 'N/A'}</p>
+                              <p className="text-[8px] sm:text-[9px] font-pixel text-slate-400 uppercase tracking-wider leading-none mt-1 truncate">
+                                Managed by {manager?.name || 'N/A'}{manager?.isBot && manager?.personalityLabel ? ` • ${manager.personalityLabel}` : ''}
+                              </p>
                             </div>
                           </div>
 
@@ -711,7 +713,7 @@ const AuctionSummary = () => {
                               <div className="text-[9px] font-pixel uppercase tracking-widest text-slate-400">IPL Auction • Official Squad</div>
                               <h2 className="text-2xl font-pixel uppercase tracking-tight text-white mt-0.5">{t.name}</h2>
                               <p className="text-[10px] font-sans text-slate-400 uppercase tracking-wider mt-0.5">
-                                Managed by {manager?.name || 'Franchise Management'}
+                                Managed by {manager?.name || 'Franchise Management'}{manager?.isBot && manager?.personalityLabel ? ` • ${manager.personalityLabel}` : ''}
                               </p>
                             </div>
                           </div>

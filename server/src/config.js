@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +48,10 @@ export function loadServerConfig(overrides = {}) {
     corsOrigins,
     databaseUrl: env.DATABASE_URL || 'postgres://iplauction:iplauction_dev_secret@localhost:5432/ipl_auction',
     databaseSsl: String(env.DATABASE_SSL || '').toLowerCase() === 'true',
-    databaseSslRejectUnauthorized: String(env.DATABASE_SSL_REJECT_UNAUTHORIZED || '').toLowerCase() === 'true',
+    databaseSslRejectUnauthorized:
+      env.DATABASE_SSL_REJECT_UNAUTHORIZED === undefined
+        ? isProd
+        : String(env.DATABASE_SSL_REJECT_UNAUTHORIZED).toLowerCase() === 'true',
     dbPoolMax: Number(env.DB_POOL_MAX || 20),
     jwtAccessSecret: accessSecret,
     jwtRefreshSecret: refreshSecret,
@@ -62,5 +66,16 @@ export function loadServerConfig(overrides = {}) {
     backupDir: path.resolve(__dirname, '..', env.BACKUP_DIR || './backups'),
     groqApiKey: env.GROQ_API_KEY || '',
     expoAccessToken: env.EXPO_ACCESS_TOKEN || '',
+    googleClientId: env.GOOGLE_CLIENT_ID || '',
+    instanceId: env.INSTANCE_ID || `srv_${crypto.randomUUID().slice(0, 8)}`,
+    roomInactivityTimeoutMs: Number(env.ROOM_INACTIVITY_TIMEOUT_MS || 5 * 60 * 1000),
+    creatorOfflineCloseMs: Number(env.CREATOR_OFFLINE_CLOSE_MS || 5 * 60 * 1000),
+    wsHeartbeatIntervalMs: Number(env.WS_HEARTBEAT_INTERVAL_MS || 10_000),
+    wsHeartbeatTimeoutMs: Number(env.WS_HEARTBEAT_TIMEOUT_MS || 25_000),
+    wsConnectionLeaseMs: Number(env.WS_CONNECTION_LEASE_MS || 45_000),
+    wsLeaseSyncIntervalMs: Number(env.WS_LEASE_SYNC_INTERVAL_MS || 10_000),
+    presenceReconnectGraceMs: Number(
+      env.PRESENCE_RECONNECT_GRACE_MS !== undefined ? env.PRESENCE_RECONNECT_GRACE_MS : 4_000
+    ),
   };
 }

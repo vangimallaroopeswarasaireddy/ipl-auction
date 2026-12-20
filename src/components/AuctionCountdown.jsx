@@ -20,11 +20,25 @@ const AuctionCountdown = ({
       return getSyncedTime ? getSyncedTime() : Date.now();
    }, [getSyncedTime]);
 
+   const getTimeRef = useRef(getTime);
+   const playBeepRef = useRef(playBeep);
+   const endPlayerAuctionRef = useRef(endPlayerAuction);
+   useEffect(() => {
+      getTimeRef.current = getTime;
+   }, [getTime]);
+   useEffect(() => {
+      playBeepRef.current = playBeep;
+   }, [playBeep]);
+   useEffect(() => {
+      endPlayerAuctionRef.current = endPlayerAuction;
+   }, [endPlayerAuction]);
+
    const calculateTimeState = useCallback(() => {
+      const nowMs = getTime();
       const rawMsRemaining = isTimerPaused
          ? pausedRemainingMs(displayAuctionState)
          : (isTimerBidding && displayAuctionState?.timerEndsAt
-            ? Math.max(0, displayAuctionState.timerEndsAt - getTime())
+            ? Math.max(0, displayAuctionState.timerEndsAt - nowMs)
             : 0);
       const rawSecondsRemaining = (isTimerBidding || isTimerPaused)
          ? Math.ceil(rawMsRemaining / 1000)
@@ -37,7 +51,7 @@ const AuctionCountdown = ({
          : 0;
 
       return { rawMsRemaining, rawSecondsRemaining, secondsRemaining, timerPercent };
-   }, [displayAuctionState, isTimerPaused, isTimerBidding, getTime, timerTotal]);
+   }, [displayAuctionState, getTime, isTimerPaused, isTimerBidding, timerTotal]);
 
    const [timeState, setTimeState] = useState(calculateTimeState);
 
@@ -47,22 +61,24 @@ const AuctionCountdown = ({
    }, [calculateTimeState]);
 
    const lastBeepedSecRef = useRef(-1);
-   const endTriggeredRef = useRef(false);
+   const lastSyncTriggerAtRef = useRef(0);
+   const syncRetryCountRef = useRef(0);
    const endTimerRef = useRef(null);
 
-   // Reset end trigger lock only when a new player comes up
+   // Reset sync retry counter when player, bid sequence, or timer deadline changes
    useEffect(() => {
-      endTriggeredRef.current = false;
+      lastSyncTriggerAtRef.current = 0;
+      syncRetryCountRef.current = 0;
       if (endTimerRef.current) {
          clearTimeout(endTimerRef.current);
          endTimerRef.current = null;
       }
-   }, [displayAuctionState?.playerId]);
+   }, [displayAuctionState?.playerId, displayAuctionState?.lotSeq, displayAuctionState?.bidSeq, displayAuctionState?.timerEndsAt]);
 
    const auctionStatus = displayAuctionState?.status;
    const auctionTimerEndsAt = displayAuctionState?.timerEndsAt;
 
-   // Independent 200ms timer loop isolated inside AuctionCountdown
+   // Independent 200ms timer loop isolated inside AuctionCountdown without teardown churn
    useEffect(() => {
       if (!auctionStatus || (auctionStatus !== 'bidding' && auctionStatus !== 'paused')) {
          return;
@@ -76,23 +92,21 @@ const AuctionCountdown = ({
       lastBeepedSecRef.current = -1;
 
       const interval = setInterval(() => {
-         const rawMs = auctionTimerEndsAt - getTime();
+         const rawMs = auctionTimerEndsAt - getTimeRef.current();
          const diff = Math.max(0, Math.ceil(rawMs / 1000));
 
          if (diff > 0) {
-            endTriggeredRef.current = false;
+            syncRetryCountRef.current = 0;
          }
 
          if (diff <= 5 && diff > 0 && diff !== lastBeepedSecRef.current) {
             lastBeepedSecRef.current = diff;
-            if (playBeep) {
-               playBeep(diff === 1 ? 880 : 440, 0.1);
+            if (playBeepRef.current) {
+               playBeepRef.current(diff === 1 ? 880 : 440, 0.1);
             }
          }
 
-         const rawSec = (auctionStatus === 'bidding' || auctionStatus === 'paused')
-            ? Math.ceil(rawMs / 1000)
-            : 0;
+         const rawSec = auctionStatus === 'bidding' ? Math.ceil(rawMs / 1000) : 0;
          const sec = clampTimer(rawSec, timerTotal);
          const pct = timerProgress(rawSec, timerTotal);
 
@@ -103,16 +117,22 @@ const AuctionCountdown = ({
             timerPercent: pct
          });
 
-         if (diff === 0) {
-            const shouldTrigger = (isAdmin || rawMs < -1500) && auctionStatus === 'bidding' && !endTriggeredRef.current;
-            if (shouldTrigger) {
-               endTriggeredRef.current = true;
-               clearInterval(interval);
+         if (diff === 0 && auctionStatus === 'bidding') {
+            const thresholdMs = isAdmin ? -250 : -900;
+            const nowWall = Date.now();
+            const canRetry =
+               rawMs <= thresholdMs &&
+               syncRetryCountRef.current < 4 &&
+               nowWall - lastSyncTriggerAtRef.current >= 1400;
+            if (canRetry) {
+               lastSyncTriggerAtRef.current = nowWall;
+               syncRetryCountRef.current += 1;
+               if (endTimerRef.current) clearTimeout(endTimerRef.current);
                endTimerRef.current = setTimeout(() => {
-                  if (endPlayerAuction && roomId) {
-                     endPlayerAuction(roomId);
+                  if (endPlayerAuctionRef.current && roomId) {
+                     endPlayerAuctionRef.current(roomId);
                   }
-               }, 300);
+               }, 200);
             }
          }
       }, 200);
@@ -132,9 +152,6 @@ const AuctionCountdown = ({
       displayAuctionState?.playerId,
       isAdmin,
       roomId,
-      endPlayerAuction,
-      getTime,
-      playBeep,
       timerTotal,
       calculateTimeState
    ]);

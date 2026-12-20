@@ -1,20 +1,21 @@
 import React from 'react';
+import { Glass } from 'glisse';
 
 /**
  * PanelSurface
- * Wraps the auction controller panel without touching its internal layout or logic.
- *
- * Provides:
- * - A clean outer card wrapper with subtle 1px border highlight.
- * - Soft ambient elevation shadow to embed the panel into the page surface.
- * - Zero interference with scrolling or internal controller state.
+ * Wraps the main landing/auction hub surface in Glisse Liquid Glass
+ * so the stadium aurora backdrop bends and frosts cleanly behind both columns.
  */
 const PanelSurface = ({ children, className = '' }) => {
   return (
     <div className={`relative w-full max-w-6xl z-10 ${className}`}>
-      <div className="relative rounded-[2.5rem] p-2 sm:p-3 bg-white/[0.015] border border-white/10 border-t-white/20 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85),0_0_35px_-10px_rgba(255,255,255,0.02)]">
+      <Glass
+        variant="regular"
+        style={{ borderRadius: 36, padding: 8 }}
+        className="w-full"
+      >
         {children}
-      </div>
+      </Glass>
     </div>
   );
 };

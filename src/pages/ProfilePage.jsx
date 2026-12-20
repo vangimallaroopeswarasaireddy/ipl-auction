@@ -190,7 +190,7 @@ export default function ProfilePage() {
       <PageBackground />
       <Navbar />
 
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-24 pb-16 space-y-6">
+      <main id="main-content" className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-24 pb-16 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.25em] text-amber-300">
@@ -271,7 +271,7 @@ export default function ProfilePage() {
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="Aggressive death-overs bidder & all-rounder strategist..."
-                    className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-amber-300/60"
+                    className="w-full rounded-xl bg-white/5 border border-white/10 px-3.5 py-2 text-sm text-white placeholder:text-gray-400 focus:outline-none focus:border-amber-300/60"
                   />
                 </label>
 
@@ -359,7 +359,14 @@ export default function ProfilePage() {
                 <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-2">
                   <ShieldCheck size={18} className="text-gray-400" />
                   <p className="text-xs text-gray-300 font-semibold">
-                    Guest accounts use ephemeral session tokens without a password. Register an email account from the landing page to sync across Web, Android, and iOS.
+                    Guest accounts use ephemeral session tokens without a password. Sign in with Google from the landing page to sync across Web, Android, and iOS.
+                  </p>
+                </div>
+              ) : user.hasPassword === false ? (
+                <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-2">
+                  <ShieldCheck size={18} className="text-emerald-400" />
+                  <p className="text-xs text-gray-300 font-semibold">
+                    This account signs in with Google and does not use a local password. Manage sign-in security from your Google Account settings.
                   </p>
                 </div>
               ) : (
@@ -421,6 +428,7 @@ export default function ProfilePage() {
                   disabled={notifLoading}
                   className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-gray-300 cursor-pointer"
                   title="Refresh notifications"
+                  aria-label="Refresh notifications"
                 >
                   <RefreshCw size={14} className={notifLoading ? 'animate-spin' : ''} />
                 </button>
@@ -574,9 +582,14 @@ export default function ProfilePage() {
                     e.preventDefault();
                     setDeleteError('');
                     const isGuest = Boolean(user?.isAnonymous || user?.isGuest);
-                    if (isGuest) {
+                    const needsPassword = !isGuest && user?.hasPassword !== false;
+                    if (!needsPassword) {
                       if (deleteInput.trim().toUpperCase() !== 'DELETE') {
-                        setDeleteError('Type DELETE to permanently close your guest session.');
+                        setDeleteError(
+                          isGuest
+                            ? 'Type DELETE to permanently close your guest session.'
+                            : 'Type DELETE to permanently delete your account.'
+                        );
                         return;
                       }
                     } else if (!deleteInput) {
@@ -587,7 +600,7 @@ export default function ProfilePage() {
                     setDeleteBusy(true);
                     try {
                       await deleteAccount(
-                        isGuest ? { confirm: 'DELETE' } : { password: deleteInput }
+                        needsPassword ? { password: deleteInput } : { confirm: 'DELETE' }
                       );
                     } catch (err) {
                       setDeleteError(formatAuthError(err) || 'Unable to delete account right now.');
@@ -599,15 +612,19 @@ export default function ProfilePage() {
                 >
                   <div className="sm:col-span-7">
                     <input
-                      type={user?.isAnonymous || user?.isGuest ? 'text' : 'password'}
+                      type={
+                        user?.isAnonymous || user?.isGuest || user?.hasPassword === false
+                          ? 'text'
+                          : 'password'
+                      }
                       value={deleteInput}
                       onChange={(e) => setDeleteInput(e.target.value)}
                       placeholder={
-                        user?.isAnonymous || user?.isGuest
+                        user?.isAnonymous || user?.isGuest || user?.hasPassword === false
                           ? 'Type DELETE to confirm'
                           : 'Enter your current password to confirm'
                       }
-                      className="w-full rounded-xl bg-black/60 border border-red-500/35 px-3.5 py-2.5 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-red-400"
+                      className="w-full rounded-xl bg-black/60 border border-red-500/35 px-3.5 py-2.5 text-sm text-white placeholder:text-gray-400 focus:outline-none focus:border-red-400"
                     />
                   </div>
                   <div className="sm:col-span-5 flex items-center gap-2">

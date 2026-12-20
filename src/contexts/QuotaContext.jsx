@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import { isQuotaError } from '../lib/quota';
 
 const QuotaContext = createContext();
@@ -26,16 +26,19 @@ export const QuotaProvider = ({ children }) => {
     return false;
   }, [triggerQuotaError]);
 
+  const value = useMemo(
+    () => ({
+      isQuotaExceeded,
+      quotaErrorMessage,
+      triggerQuotaError,
+      resetQuotaError,
+      handleFirebaseError,
+    }),
+    [isQuotaExceeded, quotaErrorMessage, triggerQuotaError, resetQuotaError, handleFirebaseError]
+  );
+
   return (
-    <QuotaContext.Provider
-      value={{
-        isQuotaExceeded,
-        quotaErrorMessage,
-        triggerQuotaError,
-        resetQuotaError,
-        handleFirebaseError
-      }}
-    >
+    <QuotaContext.Provider value={value}>
       {children}
     </QuotaContext.Provider>
   );

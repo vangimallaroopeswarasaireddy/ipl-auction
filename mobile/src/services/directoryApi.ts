@@ -35,8 +35,12 @@ export interface PublicRoomSummary {
   auctionType?: string;
   status?: string;
   playerCount?: number;
+  connectedCount?: number;
   hostName?: string;
   createdAt?: number;
+  lastActivityAt?: string | null;
+  expiresAt?: string | null;
+  hostExpiresAt?: string | null;
 }
 
 export async function getPublicRooms(force = false): Promise<PublicRoomSummary[]> {
@@ -52,8 +56,12 @@ export async function getPublicRooms(force = false): Promise<PublicRoomSummary[]
       auctionType: r.auction_type || 'mega',
       status: r.status || 'waiting',
       playerCount: Number(r.team_count || 1),
+      connectedCount: Number(r.connected_count ?? 0),
       hostName: r.host_name || 'Host',
       createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now(),
+      lastActivityAt: r.last_activity_at || null,
+      expiresAt: r.expires_at || null,
+      hostExpiresAt: r.host_expires_at || null,
     }));
     await writeCache('public_rooms', list);
     return list;
@@ -81,9 +89,12 @@ export async function fetchUserHistory(userId: string) {
     const res = await apiFetch<{ data: any[] }>('/api/users/history');
     const rows = (res.data || []).map((item) => ({
       id: item.id,
+      roomId: item.roomId,
       auction_id: item.roomId,
       team_id: item.teamId,
+      teamId: item.teamId,
       team_name: item.teamName,
+      teamName: item.teamName,
       auction_type: item.mode,
       status: item.status,
       budget_remaining: item.budgetRemaining,

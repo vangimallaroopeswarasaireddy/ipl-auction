@@ -1,0 +1,109 @@
+/* Scoped Liquid Glass theme strictly for /admin — zero impact on public pages */
+.admin-glisse-root {
+  --lg-fill: #b45309;
+  --lg-on: #10b981;
+  --lg-corner-shape: round;
+  --lg-sidebar-width: 248px;
+  --lg-sidebar-width-icon: 60px;
+  position: relative;
+  min-height: 100vh;
+  color: #f8fafc;
+}
+
+.admin-glisse-root[data-theme="dark"] {
+  --lg-fill: #b45309;
+  --lg-foreground: #f8fafc;
+  --lg-sidebar-selection: rgba(245, 158, 11, 0.24);
+  --lg-sidebar-glass: rgba(18, 22, 34, 0.62);
+  color: #f8fafc;
+}
+
+.admin-glisse-root[data-theme="light"] {
+  --lg-fill: #b45309;
+  --lg-foreground: #0f172a;
+  --lg-sidebar-selection: rgba(180, 83, 9, 0.16);
+  --lg-sidebar-glass: rgba(255, 255, 255, 0.68);
+  color: #0f172a;
+}
+
+.admin-glisse-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 58% at 14% 12%, rgba(245, 158, 11, 0.24), transparent 62%),
+    radial-gradient(ellipse 60% 55% at 86% 18%, rgba(37, 99, 235, 0.26), transparent 60%),
+    radial-gradient(ellipse 56% 52% at 72% 84%, rgba(16, 185, 129, 0.18), transparent 62%),
+    radial-gradient(ellipse 52% 48% at 22% 82%, rgba(139, 92, 246, 0.20), transparent 64%),
+    linear-gradient(135deg, #07090f 0%, #0d1220 52%, #090d16 100%);
+}
+
+.admin-glisse-root[data-theme="light"] .admin-glisse-backdrop {
+  background:
+    radial-gradient(ellipse 68% 58% at 14% 12%, rgba(245, 158, 11, 0.26), transparent 62%),
+    radial-gradient(ellipse 60% 55% at 86% 18%, rgba(59, 130, 246, 0.22), transparent 60%),
+    radial-gradient(ellipse 56% 52% at 72% 84%, rgba(16, 185, 129, 0.18), transparent 62%),
+    radial-gradient(ellipse 52% 48% at 22% 82%, rgba(167, 139, 250, 0.18), transparent 64%),
+    linear-gradient(135deg, #eef2ff 0%, #f8fafc 48%, #f0f9ff 100%);
+}
+
+/* Harmonize existing admin inner cards with Liquid Glass frosted surface */
+.admin-glisse-root .bg-\[\#0c0d10\] {
+  background: rgba(15, 20, 32, 0.56) !important;
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 18px 46px -22px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.admin-glisse-root[data-theme="light"] .bg-\[\#0c0d10\] {
+  background: rgba(15, 23, 42, 0.84) !important;
+  color: #f8fafc;
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 18px 44px -22px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.admin-glisse-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 80px 20px 32px;
+}
+
+@media (max-width: 640px) {
+  .admin-glisse-content {
+    padding: 76px 14px 28px;
+  }
+}
+
+.admin-glisse-toolbar-wrap {
+  position: absolute;
+  inset: 12px 16px auto 16px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.admin-glisse-toolbar-wrap > * {
+  pointer-events: auto;
+}
+
+.admin-glisse-root[data-theme="light"] .admin-glisse-muted {
+  color: #475569;
+}
+
+.admin-glisse-root[data-theme="dark"] .admin-glisse-muted {
+  color: #94a3b8;
+}
+
+.admin-glisse-root[data-theme="light"] .admin-glisse-heading {
+  color: #0f172a;
+}
+
+.admin-glisse-root[data-theme="dark"] .admin-glisse-heading {
+  color: #f8fafc;
+}

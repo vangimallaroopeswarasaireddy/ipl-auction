@@ -104,8 +104,10 @@ test('security hardening: production secret enforcement, CORS, solo sync validat
     const badCors = await fetch(`${srv.baseUrl}/health`, {
       headers: { Origin: 'https://evil-phishing.example' },
     });
-    assert.equal(badCors.status, 500);
+    assert.equal(badCors.status, 403);
     assert.equal(badCors.headers.get('access-control-allow-origin'), null);
+    const badCorsJson = await badCors.json();
+    assert.equal(badCorsJson.code, 'CORS_BLOCKED');
 
     const goodCors = await fetch(`${srv.baseUrl}/health`, {
       headers: { Origin: 'https://www.iplauctionlive.com' },
@@ -447,6 +449,38 @@ test('admin analytics overview and self-service account deletion', async () => {
     });
     assert.equal(fb.status, 201);
 
+    // Join an admin-hosted room, post chat, start, place a bid, then delete the participant account
+    const room = await srv.api('/api/auctions', {
+      method: 'POST',
+      token: adminLogin.json.accessToken,
+      body: { auctionType: 'sprint5', isPublic: false, teamId: 'MI', bidTimerSec: 15 },
+    });
+    assert.equal(room.status, 201);
+    const roomId = room.json.auction.id;
+    const joinedRoom = await srv.api(`/api/auctions/${roomId}/join`, {
+      method: 'POST',
+      token: userToken,
+      body: { teamId: 'CSK' },
+    });
+    assert.equal(joinedRoom.status, 200);
+    const chatRes = await srv.api(`/api/auctions/${roomId}/messages`, {
+      method: 'POST',
+      token: userToken,
+      body: { text: 'Hello before deletion' },
+    });
+    assert.equal(chatRes.status, 201);
+    const startRes = await srv.api(`/api/auctions/${roomId}/start`, {
+      method: 'POST',
+      token: adminLogin.json.accessToken,
+    });
+    assert.equal(startRes.status, 200);
+    const bidRes = await srv.api(`/api/auctions/${roomId}/bid`, {
+      method: 'POST',
+      token: userToken,
+      body: { clientRequestId: 'del-test-bid-1' },
+    });
+    assert.equal(bidRes.status, 200);
+
     const missingPw = await srv.api('/api/users/me', {
       method: 'DELETE',
       token: userToken,
@@ -486,6 +520,27 @@ test('admin analytics overview and self-service account deletion', async () => {
     assert.equal(fbRow.rows[0].user_name, 'Deleted User');
     assert.equal(fbRow.rows[0].email, null);
 
+    // Room hosted by admin remains intact while deleted participant records are anonymized
+    const partRow = await db.query(
+      `SELECT user_id, participant_name FROM auction_participants WHERE auction_id = $1 AND team_id = 'CSK' LIMIT 1`,
+      [roomId]
+    );
+    assert.equal(partRow.rows[0].user_id, null);
+    assert.equal(partRow.rows[0].participant_name, 'Deleted User');
+
+    const msgRow = await db.query(
+      `SELECT user_id, sender_name FROM auction_messages WHERE auction_id = $1 AND body = 'Hello before deletion' LIMIT 1`,
+      [roomId]
+    );
+    assert.equal(msgRow.rows[0].user_id, null);
+    assert.equal(msgRow.rows[0].sender_name, 'Deleted User');
+
+    const bidRow = await db.query(
+      `SELECT user_id FROM bids WHERE auction_id = $1 AND client_request_id = 'del-test-bid-1' LIMIT 1`,
+      [roomId]
+    );
+    assert.equal(bidRow.rows[0].user_id, null);
+
     const guestReg = await srv.api('/api/auth/guest', {
       method: 'POST',
       body: { displayName: 'Temp Guest', platform: 'android' },
@@ -506,6 +561,230 @@ test('admin analytics overview and self-service account deletion', async () => {
     });
     assert.equal(guestDel.status, 200);
     assert.equal(guestDel.json.deleted, true);
+
+    const statsRes = await srv.api('/api/auctions/stats');
+    assert.equal(statsRes.status, 200);
+    assert.equal(typeof statsRes.json.activeCount, 'number');
+    assert.ok(Array.isArray(statsRes.json.recentSignings));
+    assert.ok(Array.isArray(statsRes.json.liveFeed));
+  } finally {
+    await srv.stopHttpOnly();
+    await db.end();
+  }
+});
+
+test('live auction activity stream: SSE pushes committed SOLD signings only, hides UNSOLD/pending, omits Room ID, and prevents duplicates', async () => {
+  const db = createMemDb();
+  const srv = await bootServerOnDb(db);
+  await runMigrations(db, { logger: srv.logger });
+  await seedDatabase(db, { config: srv.config, logger: srv.logger });
+
+  const abortCtrl = new AbortController();
+  try {
+    const initialStats = await srv.api('/api/auctions/stats');
+    assert.equal(initialStats.status, 200);
+    assert.equal(initialStats.json.liveAuctionsCount, 0);
+    assert.equal(initialStats.json.waitingRoomsCount, 0);
+    assert.deepEqual(initialStats.json.recentSignings, []);
+    assert.deepEqual(initialStats.json.liveFeed, []);
+
+    const streamRes = await fetch(`${srv.baseUrl}/api/auctions/activity/stream`, {
+      signal: abortCtrl.signal,
+    });
+    assert.equal(streamRes.status, 200);
+    assert.match(streamRes.headers.get('content-type') || '', /text\/event-stream/);
+
+    const reader = streamRes.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const events = [];
+
+    const readNextActivity = async () => {
+      const deadline = Date.now() + 4000;
+      while (Date.now() < deadline) {
+        const idx = buffer.indexOf('\n\n');
+        if (idx !== -1) {
+          const frame = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          const dataLine = frame
+            .split('\n')
+            .find((line) => line.startsWith('data: '));
+          if (dataLine) {
+            const payload = JSON.parse(dataLine.slice(6));
+            events.push(payload);
+            return payload;
+          }
+          continue;
+        }
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+      }
+      throw new Error('Timed out waiting for SSE activity event');
+    };
+
+    const firstEvt = await readNextActivity();
+    assert.deepEqual(firstEvt.liveFeed, []);
+
+    const [host, bidder] = await Promise.all([
+      srv.api('/api/auth/guest', { method: 'POST', body: { displayName: 'Host Manager' } }),
+      srv.api('/api/auth/guest', { method: 'POST', body: { displayName: 'Bidder Two' } }),
+    ]);
+
+    const roomRes = await srv.api('/api/auctions', {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: { auctionType: 'mega', isPublic: true, teamId: 'MI', bidTimerSec: 10 },
+    });
+    assert.equal(roomRes.status, 201);
+    const roomId = roomRes.json.auction.id;
+
+    await srv.api(`/api/auctions/${roomId}/team`, {
+      method: 'PATCH',
+      token: bidder.json.accessToken,
+      body: { teamId: 'CSK' },
+    });
+
+    const started = await srv.api(`/api/auctions/${roomId}/start`, {
+      method: 'POST',
+      token: host.json.accessToken,
+    });
+    const firstPlayerId = started.json.auction.live_state.playerId;
+
+    // Place a pending bid on Lot 1 — MUST NOT appear in liveFeed/recentSignings while bidding is active
+    const bidRes = await srv.api(`/api/auctions/${roomId}/bid`, {
+      method: 'POST',
+      token: bidder.json.accessToken,
+      body: { clientRequestId: 'sse_live_bid_1' },
+    });
+    assert.equal(bidRes.status, 200);
+
+    const midStats = await srv.api('/api/auctions/stats');
+    assert.equal(midStats.json.liveAuctionsCount, 1);
+    assert.deepEqual(midStats.json.liveFeed, []);
+    assert.deepEqual(midStats.json.recentSignings, []);
+
+    // Commit Lot 1 sale as SOLD -> pushed immediately over SSE with SOLD metadata and NO Room ID
+    await srv.auctionService.settleOrAdvanceLot(roomId, { forceSettle: true });
+
+    let foundSoldEvent = null;
+    const waitStart = Date.now();
+    while (!foundSoldEvent && Date.now() - waitStart < 4000) {
+      const evt = await readNextActivity();
+      if (evt.liveFeed?.some((item) => item.playerId === firstPlayerId && item.status === 'SOLD')) {
+        foundSoldEvent = evt;
+      }
+    }
+
+    assert.ok(foundSoldEvent, 'Expected SSE stream to push committed SOLD signing');
+    const firstSold = foundSoldEvent.liveFeed[0];
+    assert.equal(firstSold.kind, 'sold');
+    assert.equal(firstSold.status, 'SOLD');
+    assert.equal(firstSold.teamId, 'CSK');
+    assert.equal(firstSold.teamName, 'Chennai Super Kings');
+    assert.ok(firstSold.playerName);
+    assert.ok(firstSold.priceCr > 0);
+    assert.ok(firstSold.timestamp > 0);
+    assert.equal(firstSold.auctionId, undefined, 'Room ID must never be exposed in signing feed items');
+
+    // Duplicate settle attempt on already-sold Lot 1 must not duplicate entry
+    await srv.auctionService.settleOrAdvanceLot(roomId, { forceSettle: true });
+    const afterDupStats = await srv.api('/api/auctions/stats');
+    assert.equal(afterDupStats.json.liveFeed.length, 1);
+
+    // Advance to Lot 2 and settle with 0 bids -> UNSOLD (saved in DB, hidden from feed)
+    await srv.auctionService.settleOrAdvanceLot(roomId, { forceAdvance: true });
+    await srv.auctionService.settleOrAdvanceLot(roomId, { forceSettle: true });
+
+    const dbResultsAfterUnsold = await db.query(
+      `SELECT status FROM auction_results WHERE auction_id = $1`,
+      [roomId]
+    );
+    assert.equal(dbResultsAfterUnsold.rows.filter((r) => r.status === 'unsold').length, 1);
+
+    const statsWithUnsold = await srv.api('/api/auctions/stats');
+    assert.equal(statsWithUnsold.json.liveFeed.length, 1);
+    assert.ok(statsWithUnsold.json.liveFeed.every((item) => item.status === 'SOLD'));
+
+    // Advance to Lot 3, place bid as MI (pending hidden), then commit SOLD -> newest signing appears first
+    await new Promise((r) => setTimeout(r, 20));
+    const lot3Adv = await srv.api(`/api/auctions/${roomId}`, { method: 'GET' });
+    void lot3Adv;
+    await srv.auctionService.settleOrAdvanceLot(roomId, { forceAdvance: true });
+
+    const lot3Bid = await srv.api(`/api/auctions/${roomId}/bid`, {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: { clientRequestId: 'sse_live_bid_lot3' },
+    });
+    assert.equal(lot3Bid.status, 200);
+    const thirdPlayerId = lot3Bid.json.auction.live_state.playerId;
+
+    const beforeLot3Settle = await srv.api('/api/auctions/stats');
+    assert.equal(beforeLot3Settle.json.liveFeed.some((i) => i.playerId === thirdPlayerId), false);
+
+    await srv.auctionService.settleOrAdvanceLot(roomId, { forceSettle: true });
+    const finalStats = await srv.api('/api/auctions/stats');
+    assert.equal(finalStats.json.liveFeed.length, 2);
+    assert.equal(finalStats.json.liveFeed[0].playerId, thirdPlayerId);
+    assert.equal(finalStats.json.liveFeed[0].teamName, 'Mumbai Indians');
+    assert.equal(finalStats.json.liveFeed[1].playerId, firstPlayerId);
+    assert.ok(finalStats.json.liveFeed.every((i) => i.auctionId === undefined));
+  } finally {
+    abortCtrl.abort();
+    await srv.stopHttpOnly();
+    await db.end();
+  }
+});
+
+test('multiplayer room stays bot-free by default; fillBots adds exact 9 named bots idempotently with unique teams and personalities', async () => {
+  const db = createMemDb();
+  const srv = await bootServerOnDb(db);
+  await runMigrations(db, { logger: srv.logger });
+  await seedDatabase(db, { config: srv.config, logger: srv.logger });
+
+  try {
+    const host = await srv.api('/api/auth/guest', {
+      method: 'POST',
+      body: { displayName: 'RoomHost', platform: 'web' },
+    });
+    assert.equal(host.status, 201);
+
+    const created = await srv.api('/api/auctions', {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: { auctionType: 'mega', teamId: 'MI', isPublic: true },
+    });
+    assert.equal(created.status, 201);
+    const roomId = created.json.auction.id;
+
+    // Normal multiplayer room must NOT auto-add bots
+    assert.equal(created.json.participants.length, 1);
+    assert.equal(created.json.participants.filter((p) => p.is_bot).length, 0);
+
+    // Explicitly fill empty teams with bots
+    const filled1 = await srv.api(`/api/auctions/${roomId}/bots`, {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: {},
+    });
+    assert.equal(filled1.status, 200);
+    const bots1 = filled1.json.participants.filter((p) => p.is_bot);
+    const expectedNames = ['Sai', 'Santhosh', 'Vishnu', 'Manish', 'Shankar', 'Karthik', 'Jashwanth', 'Rohan', 'Phani'];
+    assert.deepEqual(bots1.map((b) => b.participant_name), expectedNames);
+    assert.equal(new Set(bots1.map((b) => b.team_id)).size, 9);
+    assert.equal(bots1.some((b) => b.team_id === 'MI'), false);
+    assert.equal(bots1.find((b) => b.participant_name === 'Sai')?.personalityLabel, 'Zigzag strategist');
+
+    // Calling fillBots again must NOT duplicate bots
+    const filled2 = await srv.api(`/api/auctions/${roomId}/bots`, {
+      method: 'POST',
+      token: host.json.accessToken,
+      body: {},
+    });
+    assert.equal(filled2.status, 200);
+    assert.equal(filled2.json.participants.length, 10);
+    assert.equal(filled2.json.participants.filter((p) => p.is_bot).length, 9);
   } finally {
     await srv.stopHttpOnly();
     await db.end();

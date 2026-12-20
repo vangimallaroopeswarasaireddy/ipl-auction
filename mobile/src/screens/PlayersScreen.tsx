@@ -12,8 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   IPL_PLAYERS,
-  IPL_2027_RETENTIONS,
   TEAM_THEME,
+  buildRetentionLookup,
   formatCrores,
   isOverseasPlayer,
   type PlayerRecord,
@@ -58,17 +58,7 @@ export function PlayersScreen() {
     };
   }, [selectedPlayer]);
 
-  const retentionLookup = useMemo(() => {
-    const map = new Map<string, { teamId: string; price: number }>();
-    Object.entries(IPL_2027_RETENTIONS || {}).forEach(([teamId, list]) => {
-      (list || []).forEach((item) => {
-        if (item?.playerId) {
-          map.set(item.playerId, { teamId, price: item.price });
-        }
-      });
-    });
-    return map;
-  }, []);
+  const retentionLookup = useMemo(() => buildRetentionLookup(), []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

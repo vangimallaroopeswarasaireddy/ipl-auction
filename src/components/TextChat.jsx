@@ -211,12 +211,13 @@ const TextChat = ({ roomId, isCollapsed, onToggleCollapse }) => {
                      value={text}
                      onChange={(e) => setText(e.target.value)}
                      placeholder="Type a message..."
-                     className="flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 compact:px-3 compact:py-2 text-[11px] compact:text-[10px] text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-700"
+                     className="flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-2.5 compact:px-3 compact:py-2 text-[11px] compact:text-[10px] text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-400"
                      maxLength={150}
                   />
                   <button
                      type="submit"
                      disabled={!text.trim()}
+                     aria-label="Send message"
                      className="w-10 h-10 bg-white disabled:opacity-40 hover:bg-white/90 text-black rounded-xl flex items-center justify-center transition-all active:scale-95 disabled:scale-100 cursor-pointer shrink-0"
                   >
                      <Send size={14} fill="currentColor" />
@@ -226,14 +227,14 @@ const TextChat = ({ roomId, isCollapsed, onToggleCollapse }) => {
                {showGifPicker && (
                   <div className="absolute bottom-16 right-3 left-3 bg-[#0d0d0e]/98 border border-white/10 rounded-2xl p-4 shadow-2xl backdrop-blur-xl z-[60] flex flex-col gap-3">
                      <div className="flex justify-between items-center px-1">
-                        <span className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Global GIF Search</span>
+                        <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest">Global GIF Search</span>
                         <button
                            type="button"
                            onClick={() => {
                               setShowGifPicker(false);
                               setGifSearchQuery('');
                            }}
-                           className="text-[8px] font-black text-gray-500 hover:text-white uppercase tracking-widest transition-colors cursor-pointer"
+                           className="text-[8px] font-black text-gray-400 hover:text-white uppercase tracking-widest transition-colors cursor-pointer"
                         >
                            Close
                         </button>
@@ -246,7 +247,7 @@ const TextChat = ({ roomId, isCollapsed, onToggleCollapse }) => {
                            value={gifSearchQuery}
                            onChange={(e) => setGifSearchQuery(e.target.value)}
                            placeholder="Search any GIF (e.g. Dhoni, Kohli...)"
-                           className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-[10px] text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-700"
+                           className="flex-1 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-[10px] text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-400"
                         />
                         <button
                            type="submit"

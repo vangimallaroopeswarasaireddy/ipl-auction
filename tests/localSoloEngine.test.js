@@ -111,11 +111,15 @@ test('localAuctionReducer: initializes 1 human + 9 bots with mode budgets', () =
   assert.equal(humanPlayer.isBot, false);
   assert.equal(humanPlayer.team, 'CSK');
 
-  // 9 Bot teams check
+  // 9 Named Bot teams check
   const botPlayers = state.players.filter((p) => p.isBot);
   assert.equal(botPlayers.length, 9);
-  const gtBot = botPlayers.find((p) => p.team === 'GT');
-  assert.equal(gtBot?.name, 'Nehra Ji');
+  const expectedNames = ['Sai', 'Santhosh', 'Vishnu', 'Manish', 'Shankar', 'Karthik', 'Jashwanth', 'Rohan', 'Phani'];
+  assert.deepEqual(botPlayers.map((p) => p.name), expectedNames);
+  assert.equal(new Set(botPlayers.map((p) => p.team)).size, 9);
+  assert.equal(botPlayers.some((p) => p.team === 'CSK'), false);
+  const saiBot = botPlayers.find((p) => p.name === 'Sai');
+  assert.equal(saiBot?.personalityLabel, 'Zigzag strategist');
   assert.equal(state.roomTeams.every((t) => t.budgetRemaining === 120.0), true);
 
   // Initial lot check: opens at 0 so the first bid is exactly the base price
@@ -568,4 +572,104 @@ test('localAuctionReducer: SKIP_LOT enters celebration state with celebrationEnd
   });
   assert.equal(state.currentAuction.status, 'bidding');
   assert.notEqual(state.currentAuction.playerId, firstPlayerId);
+});
+
+test('named AI bots: waiting lobby flow, START_AUCTION, BOT_THINKING, BOT_BID activity, PASS_LOT, Zigzag alternation, and refresh persistence', () => {
+  const expectedNames = ['Sai', 'Santhosh', 'Vishnu', 'Manish', 'Shankar', 'Karthik', 'Jashwanth', 'Rohan', 'Phani'];
+
+  for (const humanTeam of ['MI', 'CSK', 'LSG']) {
+    const waitingState = localAuctionReducer(null, {
+      type: 'INIT_AUCTION',
+      roomId: `SOLO-WAIT-${humanTeam}`,
+      humanUser: { uid: 'human_lobby', displayName: 'Host', team: humanTeam },
+      auctionType: 'mega',
+      initialStatus: 'waiting',
+      seed: 99,
+      now: 1000,
+    });
+    assert.equal(waitingState.status, 'waiting');
+    const bots = waitingState.players.filter((p) => p.isBot);
+    assert.deepEqual(bots.map((b) => b.name), expectedNames);
+    assert.equal(new Set(bots.map((b) => b.team)).size, 9);
+    assert.equal(bots.some((b) => b.team === humanTeam), false);
+    assert.equal(waitingState.currentAuction.timerEndsAt, null);
+  }
+
+  let state = localAuctionReducer(null, {
+    type: 'INIT_AUCTION',
+    roomId: 'SOLO-AI-FULL',
+    humanUser: { uid: 'human_ai', displayName: 'Roopesh', team: 'MI' },
+    auctionType: 'mega',
+    initialStatus: 'waiting',
+    seed: 55,
+    now: 1000,
+    bidTimer: 10,
+  });
+
+  // Persist & reload (simulates refresh in lobby): zero duplicate bots
+  saveLocalSoloRoom(state);
+  const reloaded = loadLocalSoloRoom('SOLO-AI-FULL');
+  assert.equal(reloaded.players.length, 10);
+  assert.deepEqual(reloaded.players.filter((p) => p.isBot).map((b) => b.name), expectedNames);
+  deleteLocalSoloRoom('SOLO-AI-FULL');
+
+  // Start auction
+  state = localAuctionReducer(state, { type: 'START_AUCTION', now: 2000 });
+  assert.equal(state.status, 'active');
+  assert.equal(state.currentAuction.timerEndsAt, 12000);
+
+  // Thinking indicator does not pollute messages
+  const msgCountBeforeThink = state.messages.length;
+  state = localAuctionReducer(state, {
+    type: 'BOT_THINKING',
+    bot: { botId: 'bot_CSK', name: 'Sai', teamId: 'CSK', personality: 'Zigzag strategist' },
+    now: 2200,
+  });
+  assert.equal(state.currentAuction.thinkingBot?.name, 'Sai');
+  assert.equal(state.messages.length, msgCountBeforeThink);
+
+  // Human places opening bid against 9 bots
+  state = localAuctionReducer(state, { type: 'PLACE_BID', bidderId: 'human_ai', now: 2500 });
+  assert.equal(state.currentAuction.thinkingBot, null);
+  assert.equal(state.recentBids.length, 1);
+  assert.match(state.messages[state.messages.length - 1].text, /Roopesh \(MI\) placed a bid/);
+
+  // Bot bids run against human & oscillate Zigzag phase
+  let botBidPlaced = false;
+  for (let i = 0; i < 6; i++) {
+    const prevBid = state.currentAuction.currentBid;
+    state = localAuctionReducer(state, { type: 'BOT_BID', now: 3000 + i * 250 });
+    if (state.currentAuction.currentBid > prevBid) {
+      botBidPlaced = true;
+      assert.ok(expectedNames.includes(state.currentAuction.highBidderName));
+      assert.match(state.messages[state.messages.length - 1].text, /increased the bid|placed a bid/);
+    }
+  }
+  assert.equal(botBidPlaced, true, 'At least one named bot should compete against human bid');
+  assert.ok(state.recentBids.length >= 2, 'recentBids tracks lot bidding history in solo AI rooms');
+
+  // Verify Sai Zigzag state flips cleanly after evaluation
+  const saiState = state.botStates?.bot_CSK;
+  assert.equal(saiState?.name, 'Sai');
+  assert.ok(saiState?.zigzagPhase === 'aggressive' || saiState?.zigzagPhase === 'cautious');
+
+  // PASS_LOT delegates cleanly to SKIP_LOT
+  const prePassPlayer = state.currentAuction.playerId;
+  state = localAuctionReducer(state, { type: 'PASS_LOT', now: 6000 });
+  assert.ok(state.currentAuction.status === 'sold' || state.currentAuction.status === 'unsold');
+  assert.equal(state.currentAuction.playerId, prePassPlayer);
+  if (state.currentAuction.status === 'sold') {
+    const lastSoldMsg = [...state.messages].reverse().find((m) => m.type === 'sold_card');
+    assert.ok(lastSoldMsg && (lastSoldMsg.metadata.buyerName === 'Roopesh' || expectedNames.includes(lastSoldMsg.metadata.buyerName)));
+  }
+
+  // Fast-forward preserves all 9 named bots and enforces budget/squad limits
+  state = localAuctionReducer(state, { type: 'ADVANCE_LOT', now: 9000 });
+  state = localAuctionReducer(state, { type: 'FAST_FORWARD', now: 10000 });
+  assert.equal(state.status, 'completed');
+  assert.deepEqual(state.players.filter((p) => p.isBot).map((b) => b.name), expectedNames);
+  for (const t of state.roomTeams) {
+    assert.ok(t.budgetRemaining >= 0);
+    assert.ok(t.squad.length <= state.squadLimit);
+  }
 });

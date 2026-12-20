@@ -17,6 +17,9 @@ import { BACKUP_TABLE_ORDER } from './backup.js';
 const gunzip = promisify(zlib.gunzip);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const ALLOWED_RESTORE_TABLES = new Set([...BACKUP_TABLE_ORDER, 'room_connections']);
+const SAFE_IDENT_RE = /^[a-z_][a-z0-9_]*$/;
+
 export async function restoreSnapshotObject(db, snapshot) {
   if (!snapshot?.tables || !snapshot?.sha256) {
     throw new Error('Invalid backup snapshot format');
@@ -32,11 +35,28 @@ export async function restoreSnapshotObject(db, snapshot) {
   }
 
   const tableOrder = Array.isArray(snapshot.tableOrder) ? snapshot.tableOrder : BACKUP_TABLE_ORDER;
+  for (const table of tableOrder) {
+    if (typeof table !== 'string' || !ALLOWED_RESTORE_TABLES.has(table)) {
+      throw new Error(`Disallowed restore table identifier: ${String(table)}`);
+    }
+    const rows = snapshot.tables[table] || [];
+    if (!Array.isArray(rows)) {
+      throw new Error(`Invalid rows array for table: ${table}`);
+    }
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue;
+      for (const col of Object.keys(row)) {
+        if (!SAFE_IDENT_RE.test(col)) {
+          throw new Error(`Invalid column identifier for table ${table}: ${col}`);
+        }
+      }
+    }
+  }
 
   await withTransaction(db, async (client) => {
     // Delete children before parents to preserve referential integrity across engines
     for (const table of [...tableOrder].reverse()) {
-      await client.query(`DELETE FROM ${table}`);
+      await client.query(`DELETE FROM "${table}"`);
     }
 
     for (const table of tableOrder) {
@@ -44,6 +64,7 @@ export async function restoreSnapshotObject(db, snapshot) {
       for (const row of rows) {
         const cols = Object.keys(row);
         if (cols.length === 0) continue;
+        const quotedCols = cols.map((col) => `"${col}"`).join(', ');
         const placeholders = cols.map((_, idx) => `$${idx + 1}`).join(', ');
         const values = cols.map((col) => {
           const v = row[col];
@@ -53,7 +74,7 @@ export async function restoreSnapshotObject(db, snapshot) {
           return v;
         });
         await client.query(
-          `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${placeholders})`,
+          `INSERT INTO "${table}" (${quotedCols}) VALUES (${placeholders})`,
           values
         );
       }

@@ -22,6 +22,7 @@ const PhotoCredits = () => {
     { id: 'fallback-initials', label: '5. Dynamic Initials Fallback Policy' },
     { id: 'takedown-procedure', label: '6. Notice & Takedown Requests' },
     { id: 'source-directory', label: '7. Summary of Sources & Licenses' },
+    { id: 'fonts-and-audio', label: '8. Typography & Audio Assets' },
   ], []);
 
   useEffect(() => {
@@ -73,9 +74,9 @@ const PhotoCredits = () => {
             <Home size={14} />
             <span>Home</span>
           </Link>
-          <ChevronRight size={14} className="text-gray-600" />
-          <span className="text-gray-500">Legal</span>
-          <ChevronRight size={14} className="text-gray-600" />
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
+          <span className="text-gray-400">Legal</span>
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
           <span className="text-white">Photo Credits</span>
         </div>
       </header>
@@ -102,7 +103,7 @@ const PhotoCredits = () => {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 max-w-3xl w-full pb-16 sm:pb-20">
+        <main id="main-content" className="flex-1 max-w-3xl w-full pb-16 sm:pb-20">
           {/* Mobile TOC */}
           <details className="lg:hidden mb-6 border border-white/10 rounded-md p-4 bg-white/[0.01]">
             <summary className="cursor-pointer text-sm font-medium text-white">On this page</summary>
@@ -229,7 +230,7 @@ const PhotoCredits = () => {
                   <span>Contact: {import.meta.env.VITE_CONTACT_EMAIL || 'contact@iplauctionlive.com'}</span>
                 </a>
               </div>
-              <p className="text-xs text-gray-500 pt-1">
+              <p className="text-xs text-gray-400 pt-1">
                 All legitimate takedown or credit requests are acknowledged and resolved promptly, typically within 24 to 48 hours.
               </p>
             </section>
@@ -267,6 +268,44 @@ const PhotoCredits = () => {
                       <td className="py-3 px-4">Client-Side Procedural Vector</td>
                       <td className="py-3 px-4 text-sky-400 font-mono text-xs">Proprietary (In-Code)</td>
                       <td className="py-3 px-4 text-gray-400">Dynamic player initials; 0 external calls</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            {/* Section 8 */}
+            <section id="fonts-and-audio" className="space-y-4">
+              <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+                <span className="text-slate-400 font-pixel">8.</span> Typography &amp; Audio Assets
+              </h2>
+              <p className="text-sm text-gray-300">
+                Interface typography uses web fonts requested from Google Fonts along with local system monospace fallbacks. No commercial font binaries are redistributed inside this repository.
+              </p>
+              <div className="overflow-x-auto border border-white/10 rounded-xl">
+                <table className="w-full text-left text-xs sm:text-sm text-gray-300">
+                  <thead className="bg-white/5 border-b border-white/10 text-white uppercase text-[10px] tracking-wider font-semibold">
+                    <tr>
+                      <th className="py-3 px-4">Asset</th>
+                      <th className="py-3 px-4">Source / Location</th>
+                      <th className="py-3 px-4">License / Rights Notice</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    <tr>
+                      <td className="py-3 px-4 font-medium text-white">Inter, Geist Pixel, Silkscreen, VT323, Geist Mono</td>
+                      <td className="py-3 px-4">Google Fonts stylesheet &amp; CSS fallback stack</td>
+                      <td className="py-3 px-4 text-emerald-300 font-mono text-xs">Open-source webfonts (see respective Google Fonts license pages)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-4 font-medium text-white">Team Crest SVGs (10 franchises)</td>
+                      <td className="py-3 px-4 font-mono text-xs">public/logos/*.svg</td>
+                      <td className="py-3 px-4 text-sky-300 font-mono text-xs">Original in-repo stylized vector badges (Apache-2.0 repo)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-3 px-4 font-medium text-white">Auction Audio Clips (team stings &amp; unsold cue)</td>
+                      <td className="py-3 px-4 font-mono text-xs">public/CSK.mp3 … GT.mp3, public/unsold1.mpeg</td>
+                      <td className="py-3 px-4 text-amber-300 text-xs">Included for local fan simulation only; third-party rights remain with respective owners. Subject to notice &amp; takedown above.</td>
                     </tr>
                   </tbody>
                 </table>

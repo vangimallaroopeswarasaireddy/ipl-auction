@@ -6,15 +6,17 @@ export default function QuotaExceededModal() {
 
   // Prevent background scrolling when modal is active
   useEffect(() => {
-    if (isQuotaExceeded) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    if (!isQuotaExceeded) return undefined;
+    document.body.style.overflow = 'hidden';
+    const handleKey = (e) => {
+      if (e.key === 'Escape') resetQuotaError?.();
+    };
+    window.addEventListener('keydown', handleKey);
     return () => {
       document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleKey);
     };
-  }, [isQuotaExceeded]);
+  }, [isQuotaExceeded, resetQuotaError]);
 
   if (!isQuotaExceeded) return null;
 
@@ -27,7 +29,12 @@ export default function QuotaExceededModal() {
       </div>
 
       {/* Outer Card Glass Frame */}
-      <div className="relative max-w-md w-full bg-white/[0.02] border border-white/10 rounded-[2.5rem] p-2.5 sm:p-3 backdrop-blur-3xl shadow-[0_20px_50px_rgba(0,0,0,0.85)] z-10">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quota-modal-title"
+        className="relative max-w-md w-full bg-white/[0.02] border border-white/10 rounded-[2.5rem] p-2.5 sm:p-3 backdrop-blur-3xl shadow-[0_20px_50px_rgba(0,0,0,0.85)] z-10"
+      >
         {/* Inner Dark Container */}
         <div className="bg-[#0c0c0c] rounded-[2rem] border border-white/5 p-6 sm:p-8 text-center relative overflow-hidden">
           {/* Top Divider Accent */}
@@ -39,22 +46,22 @@ export default function QuotaExceededModal() {
           </div>
 
           {/* Main Title matching THEME.md typography */}
-          <h2 className="text-xl sm:text-2xl font-pixel uppercase tracking-tight text-white drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)] mb-3">
+          <h2 id="quota-modal-title" className="text-xl sm:text-2xl font-pixel uppercase tracking-tight text-white drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)] mb-3">
             DAILY SERVER QUOTA REACHED
           </h2>
 
           {/* Description */}
-          <p className="text-xs sm:text-[13px] text-slate-400 font-medium max-w-xl mx-auto leading-relaxed mb-5">
-            Our daily free database capacity has been reached. Live auction bidding, user squad sync, and updates are temporarily paused to prevent server downtime.
+          <p className="text-xs sm:text-[13px] text-slate-300 font-medium max-w-xl mx-auto leading-relaxed mb-5">
+            Temporary backend rate or capacity limits have been reached. Live auction bidding, squad sync, and updates are briefly paused to protect server stability.
           </p>
 
           {/* Info Status Panel */}
           <div className="bg-white/[0.02] rounded-xl border border-white/10 p-3.5 sm:p-4 mb-6 text-left space-y-1">
-            <div className="text-[10px] font-black text-slate-300 uppercase tracking-widest flex items-center gap-1.5">
-              <span>🕒 RESET SCHEDULE</span>
+            <div className="text-[10px] font-black text-slate-200 uppercase tracking-widest flex items-center gap-1.5">
+              <span>RETRY NOTICE</span>
             </div>
-            <p className="text-xs text-slate-400 font-medium leading-normal">
-              Firebase free quotas reset automatically every 24 hours (Midnight PST). Please check back tomorrow!
+            <p className="text-xs text-slate-300 font-medium leading-normal">
+              Please wait a moment and refresh the page to reconnect to the IPL Auction backend server. Solo vs AI Bots remains available offline on your device.
             </p>
           </div>
 

@@ -60,13 +60,26 @@ export function normalizeUser(rawUser) {
   if (!rawUser) return null;
   const id = rawUser.id || rawUser.uid;
   if (!id) return null;
+  const isGuest = Boolean(rawUser.isGuest ?? rawUser.is_guest ?? rawUser.isAnonymous);
+  const authProvider = rawUser.authProvider || rawUser.auth_provider || null;
+  const rawHasPassword = rawUser.hasPassword ?? rawUser.has_password;
+  const hasPassword =
+    typeof rawHasPassword === 'boolean'
+      ? rawHasPassword
+      : isGuest
+      ? false
+      : authProvider === 'google'
+      ? false
+      : undefined;
   return {
     ...rawUser,
     id,
     uid: id,
     displayName: rawUser.displayName || rawUser.display_name || 'Manager',
-    isAnonymous: Boolean(rawUser.isGuest ?? rawUser.is_guest ?? rawUser.isAnonymous),
-    isGuest: Boolean(rawUser.isGuest ?? rawUser.is_guest ?? rawUser.isAnonymous),
+    authProvider,
+    isAnonymous: isGuest,
+    isGuest,
+    hasPassword,
     roles: Array.isArray(rawUser.roles) ? rawUser.roles : ['user'],
   };
 }
@@ -144,6 +157,55 @@ export function getServerTimeOffset() {
   return serverTimeOffsetMs;
 }
 
+async function fetchWithTimeout(url, fetchOptions = {}, timeoutMs = 10_000) {
+  const externalSignal = fetchOptions.signal;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  let onExternalAbort = null;
+
+  if (controller && externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      onExternalAbort = () => controller.abort(externalSignal.reason);
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timer =
+    controller && timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  try {
+    return await fetch(url, {
+      ...fetchOptions,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+  } catch (err) {
+    if (timedOut || err?.name === 'AbortError') {
+      const timeoutErr = new Error('Bid request timed out.');
+      timeoutErr.status = 408;
+      timeoutErr.code = 'REQUEST_TIMEOUT';
+      timeoutErr.isTimeout = true;
+      throw timeoutErr;
+    }
+    const netErr = new Error('Network offline or backend server unreachable.');
+    netErr.status = 0;
+    netErr.code = 'NETWORK_ERROR';
+    netErr.isNetwork = true;
+    throw netErr;
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (externalSignal && onExternalAbort) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
 export async function refreshAuthTokens() {
   if (refreshPromise) return refreshPromise;
 
@@ -155,14 +217,18 @@ export async function refreshAuthTokens() {
 
   refreshPromise = (async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-IPL-Auction-Client': 'ipl-auction-web',
+      const res = await fetchWithTimeout(
+        `${API_BASE_URL}/api/auth/refresh`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-IPL-Auction-Client': 'ipl-auction-web',
+          },
+          body: JSON.stringify({ refreshToken: rt }),
         },
-        body: JSON.stringify({ refreshToken: rt }),
-      });
+        8000
+      );
 
       const body = await res.json().catch(() => ({}));
       if (!res.ok || !body.accessToken) {
@@ -186,17 +252,17 @@ export async function refreshAuthTokens() {
 }
 
 /**
- * Authenticated JSON API request helper with automatic 401 token refresh.
+ * Authenticated JSON API request helper with timeout + automatic 401 token refresh.
  */
-export async function apiFetch(endpoint, options = {}, { _retried = false } = {}) {
+export async function apiFetch(endpoint, options = {}, { _retried = false, timeoutMs = 10_000 } = {}) {
   const url = `${API_BASE_URL}${endpoint}`;
   const method = (options.method || 'GET').toUpperCase();
   const hasBody = options.body !== undefined && options.body !== null;
   const token = getAccessToken();
 
-  let response;
-  try {
-    response = await fetch(url, {
+  const response = await fetchWithTimeout(
+    url,
+    {
       ...options,
       method,
       headers: {
@@ -205,14 +271,9 @@ export async function apiFetch(endpoint, options = {}, { _retried = false } = {}
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(options.headers || {}),
       },
-    });
-  } catch {
-    const err = new Error('Network offline or backend server unreachable.');
-    err.status = 0;
-    err.code = 'NETWORK_ERROR';
-    err.isNetwork = true;
-    throw err;
-  }
+    },
+    timeoutMs
+  );
 
   if (
     response.status === 401 &&
@@ -223,7 +284,7 @@ export async function apiFetch(endpoint, options = {}, { _retried = false } = {}
   ) {
     const refreshed = await refreshAuthTokens();
     if (refreshed) {
-      return apiFetch(endpoint, options, { _retried: true });
+      return apiFetch(endpoint, options, { _retried: true, timeoutMs });
     }
   }
 
@@ -239,7 +300,11 @@ export async function apiFetch(endpoint, options = {}, { _retried = false } = {}
   }
 
   if (!response.ok) {
-    const err = new Error(body.error || `Request failed (${response.status})`);
+    const fallbackMsg =
+      response.status >= 500
+        ? `Backend server temporarily unavailable (${response.status}). Please retry in a moment.`
+        : `Request failed (${response.status})`;
+    const err = new Error(body.error || fallbackMsg);
     err.status = response.status;
     err.code = body.code || response.status;
     err.details = body.details;
@@ -253,6 +318,20 @@ export async function apiFetch(endpoint, options = {}, { _retried = false } = {}
  * Connect an authenticated WebSocket subscription to a specific auction room.
  * Automatically pings every 15s for clock-offset sync and reconnects with backoff.
  */
+function isJwtExpired(token, skewSec = 30) {
+  try {
+    if (!token || typeof token !== 'string') return true;
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(b64));
+    if (typeof json?.exp !== 'number') return false;
+    return Date.now() >= (json.exp - skewSec) * 1000;
+  } catch {
+    return false;
+  }
+}
+
 export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) {
   if (!roomId || typeof WebSocket === 'undefined') {
     return { send: () => false, close: () => {}, isConnected: () => false };
@@ -260,9 +339,25 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
 
   let ws = null;
   let closed = false;
+  let receivedTerminalFrame = false;
   let pingTimer = null;
   let reconnectTimer = null;
   let backoffMs = 1000;
+  let lastPongAt = Date.now();
+  let activeToken = getAccessToken();
+  const pendingRequests = new Map();
+
+  const rejectAllPending = (code, message) => {
+    for (const [reqId, entry] of pendingRequests.entries()) {
+      clearTimeout(entry.timer);
+      pendingRequests.delete(reqId);
+      const err = new Error(message);
+      err.code = code;
+      err.isTimeout = code === 'REQUEST_TIMEOUT';
+      err.isNetwork = code === 'NETWORK_ERROR';
+      entry.reject(err);
+    }
+  };
 
   const clearTimers = () => {
     if (pingTimer) {
@@ -278,7 +373,7 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
   const openSocket = async () => {
     if (closed) return;
     let token = getAccessToken();
-    if (!token) {
+    if (!token || isJwtExpired(token, 30)) {
       await refreshAuthTokens();
       token = getAccessToken();
     }
@@ -286,8 +381,9 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
       onConnectionChange?.('unauthenticated');
       return;
     }
+    activeToken = token;
 
-    const wsUrl = `${getWsBaseUrl()}/ws?token=${encodeURIComponent(token)}&roomId=${encodeURIComponent(roomId)}`;
+    const wsUrl = `${getWsBaseUrl()}/ws?token=${encodeURIComponent(token)}&roomId=${encodeURIComponent(roomId)}&platform=web`;
     try {
       ws = new WebSocket(wsUrl);
     } catch {
@@ -298,9 +394,27 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
 
     ws.onopen = () => {
       backoffMs = 1000;
+      lastPongAt = Date.now();
       onConnectionChange?.('connected');
       clearTimers();
-      pingTimer = setInterval(() => {
+      pingTimer = setInterval(async () => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        if (Date.now() - lastPongAt > 35_000) {
+          try {
+            ws.close(4002, 'Heartbeat timeout');
+          } catch {
+            // Ignore close failure
+          }
+          return;
+        }
+        if (isJwtExpired(activeToken, 60)) {
+          await refreshAuthTokens();
+          const refreshedToken = getAccessToken();
+          if (refreshedToken && ws && ws.readyState === WebSocket.OPEN) {
+            activeToken = refreshedToken;
+            ws.send(JSON.stringify({ type: 'auth:refresh', token: refreshedToken }));
+          }
+        }
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'ping' }));
         }
@@ -313,6 +427,32 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
         if (typeof msg?.serverTime === 'number') {
           updateServerTimeOffset(msg.serverTime);
         }
+        if (msg?.type === 'pong') {
+          lastPongAt = Date.now();
+          return;
+        }
+        if ((msg?.type === 'bid:ack' || msg?.type === 'pause:ack') && msg?.clientRequestId && pendingRequests.has(msg.clientRequestId)) {
+          const entry = pendingRequests.get(msg.clientRequestId);
+          pendingRequests.delete(msg.clientRequestId);
+          clearTimeout(entry.timer);
+          entry.resolve(msg.data || null);
+          return;
+        }
+        if (msg?.type === 'error' && msg?.clientRequestId && pendingRequests.has(msg.clientRequestId)) {
+          const entry = pendingRequests.get(msg.clientRequestId);
+          pendingRequests.delete(msg.clientRequestId);
+          clearTimeout(entry.timer);
+          const err = new Error(msg.error || 'Action rejected');
+          err.code = msg.code || 'WS_ACTION_ERROR';
+          err.status = msg.status || 400;
+          entry.reject(err);
+          return;
+        }
+        if (msg?.type === 'room:expired') {
+          receivedTerminalFrame = true;
+          closed = true;
+          clearTimers();
+        }
         onEvent?.(msg);
       } catch {
         // Ignore malformed frame
@@ -320,16 +460,41 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
     };
 
     ws.onerror = () => {
-      onConnectionChange?.('error');
+      if (!closed) {
+        onConnectionChange?.('error');
+      }
     };
 
-    ws.onclose = () => {
+    ws.onclose = async (evt) => {
+      rejectAllPending('NETWORK_ERROR', 'WebSocket disconnected during request.');
       if (pingTimer) {
         clearInterval(pingTimer);
         pingTimer = null;
       }
+      const code = evt?.code;
+      if (code === 4010 || code === 4003 || code === 4004) {
+        closed = true;
+        clearTimers();
+        if (code === 4010 && !receivedTerminalFrame) {
+          const cancelled = String(evt?.reason || '').toLowerCase().includes('cancel');
+          onEvent?.({
+            type: 'room:expired',
+            roomId,
+            data: {
+              status: cancelled ? 'cancelled' : 'expired',
+              message: evt?.reason || 'This auction room is closed.',
+            },
+          });
+        }
+        onConnectionChange?.('closed');
+        return;
+      }
       if (!closed) {
         onConnectionChange?.('reconnecting');
+        if (code === 4001) {
+          await refreshAuthTokens();
+          backoffMs = 500;
+        }
         scheduleReconnect();
       } else {
         onConnectionChange?.('closed');
@@ -347,6 +512,25 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
     }, delay);
   };
 
+  const handleBrowserOnline = () => {
+    if (closed) return;
+    if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+      backoffMs = 500;
+      clearTimers();
+      openSocket();
+    }
+  };
+  const handleBrowserOffline = () => {
+    if (!closed) {
+      onConnectionChange?.('reconnecting');
+    }
+  };
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('online', handleBrowserOnline);
+    window.addEventListener('offline', handleBrowserOffline);
+  }
+
   openSocket();
 
   return {
@@ -355,9 +539,45 @@ export function connectRoomSocket(roomId, { onEvent, onConnectionChange } = {}) 
       ws.send(JSON.stringify({ type, roomId, ...payload }));
       return true;
     },
+    request(type, payload = {}, { timeoutMs = 4500 } = {}) {
+      return new Promise((resolve, reject) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          const err = new Error('Socket not connected.');
+          err.code = 'WS_NOT_CONNECTED';
+          reject(err);
+          return;
+        }
+        const reqId =
+          payload.clientRequestId ||
+          `wsreq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const timer = setTimeout(() => {
+          pendingRequests.delete(reqId);
+          const err = new Error('Bid request timed out.');
+          err.status = 408;
+          err.code = 'REQUEST_TIMEOUT';
+          err.isTimeout = true;
+          reject(err);
+        }, timeoutMs);
+        pendingRequests.set(reqId, { resolve, reject, timer });
+        try {
+          ws.send(JSON.stringify({ type, roomId, ...payload, clientRequestId: reqId }));
+        } catch {
+          clearTimeout(timer);
+          pendingRequests.delete(reqId);
+          const err = new Error('WebSocket send failed.');
+          err.code = 'WS_SEND_FAILED';
+          reject(err);
+        }
+      });
+    },
     close() {
       closed = true;
+      rejectAllPending('NETWORK_ERROR', 'Socket closed.');
       clearTimers();
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('online', handleBrowserOnline);
+        window.removeEventListener('offline', handleBrowserOffline);
+      }
       if (ws) {
         try {
           ws.close();

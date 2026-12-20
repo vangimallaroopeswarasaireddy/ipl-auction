@@ -81,7 +81,7 @@ export default function SupportPage() {
       <PageBackground showArt={false} />
       <Navbar />
 
-      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+      <main id="main-content" className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
         {/* Hero */}
         <section className="rounded-3xl bg-[#0c0d10]/90 border border-white/10 p-6 sm:p-8 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
@@ -186,7 +186,7 @@ export default function SupportPage() {
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                         rating >= star
                           ? 'bg-amber-400/20 border-amber-400/50 text-amber-300'
-                          : 'bg-white/5 border-white/10 text-gray-500'
+                          : 'bg-white/5 border-white/10 text-gray-400'
                       }`}
                     >
                       {star} ★

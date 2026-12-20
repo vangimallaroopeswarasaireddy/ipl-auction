@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -104,17 +105,20 @@ export const ConnectionAlertProvider = ({ children }) => {
     };
   }, [reportCapacity]);
 
+  const value = useMemo(
+    () => ({
+      problem,
+      dismiss,
+      retry,
+      reportCapacity,
+      reportConnectionTrouble,
+      clearConnectionAlert,
+    }),
+    [problem, dismiss, retry, reportCapacity, reportConnectionTrouble, clearConnectionAlert]
+  );
+
   return (
-    <ConnectionAlertContext.Provider
-      value={{
-        problem,
-        dismiss,
-        retry,
-        reportCapacity,
-        reportConnectionTrouble,
-        clearConnectionAlert,
-      }}
-    >
+    <ConnectionAlertContext.Provider value={value}>
       {children}
     </ConnectionAlertContext.Provider>
   );

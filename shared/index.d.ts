@@ -82,18 +82,31 @@ export interface PlayerRecord {
 export declare const IPL_PLAYERS: PlayerRecord[];
 
 export interface RetentionPlayerEntry {
-  playerId: string;
+  id: string;
+  playerId?: string;
   name: string;
   price: number;
   role?: string;
   country?: string;
   isOverseas?: boolean;
+  isTraded?: boolean;
+}
+
+export interface RetentionTeamRecord {
+  name: string;
+  totalSpent: number;
+  retentionDeduction: number;
+  remainingPurse: number;
+  players: RetentionPlayerEntry[];
 }
 
 export declare const TOTAL_SALARY_CAP_CR: number;
-export declare const IPL_2027_RETENTIONS: Record<string, RetentionPlayerEntry[]>;
+export declare const IPL_2027_RETENTIONS: Record<string, RetentionTeamRecord>;
 export declare const IPL_2027_RELEASED_PLAYERS: unknown[];
-export declare function getOfficialRetentions(teamId: string): RetentionPlayerEntry[];
+export declare function getOfficialRetentions(teamId: string): RetentionTeamRecord | null;
+export declare function buildRetentionLookup(
+  retentions?: Record<string, RetentionTeamRecord | RetentionPlayerEntry[]>
+): Map<string, { teamId: string; price: number }>;
 export declare function calculateCustomTeamState(
   teamId: string,
   customRetainedPlayerIds?: string[] | null
@@ -123,11 +136,33 @@ export interface TeamThemeInfo {
   text: string;
 }
 
+export interface AiBotProfile {
+  key: string;
+  name: string;
+  personalityKey: string;
+  personalityLabel: string;
+  archetype: string;
+  description: string;
+}
+
+export declare const AI_BOT_ROSTER: AiBotProfile[];
+export declare function getBotProfileByName(name?: string | null): AiBotProfile | null;
+export declare function assignAiBotsToTeams(
+  availableTeams?: TeamInfo[],
+  existingParticipants?: Array<Record<string, unknown>>
+): Array<{
+  team: TeamInfo;
+  bot: AiBotProfile;
+  botName: string;
+  personalityKey: string;
+  personalityLabel: string;
+  archetype: string;
+}>;
 export declare const BOT_COACHES: Record<string, string>;
 export declare function getTeamBotName(teamOrId: string | { id?: string; name?: string }): string;
 export declare const TEAMS: TeamInfo[];
 export declare const TEAM_THEME: Record<string, TeamThemeInfo>;
-export declare const TEAM_SLOGANS: Record<string, string>;
+export declare const TEAM_SLOGANS: Record<string, { slogan: string; hashtag?: string } | string>;
 
 export declare function setRuntimeEnv(env?: Record<string, unknown>): void;
 export declare function getRuntimeEnv(explicitEnv?: Record<string, unknown> | null): Record<string, unknown>;
@@ -154,6 +189,12 @@ export declare function shouldStickToBottom(metrics: Record<string, number>): bo
 export declare function getPlayerAvatar(name?: string): string;
 export declare function computeSquadDepartmentBalance(playersWithInfo?: unknown[], isDisqualified?: boolean): Record<string, unknown>;
 export declare const computeBalancedSquadRating: typeof computeSquadDepartmentBalance;
+export declare function extractSnapshotCursor(snap: Record<string, unknown> | null | undefined): Record<string, unknown> | null;
+export declare function shouldAcceptAuctionSnapshot(
+  incomingSnap: Record<string, unknown> | null | undefined,
+  prevCursor: Record<string, unknown> | null | undefined
+): { accept: boolean; nextCursor: Record<string, unknown> | null; reason?: string };
+export declare function formatBidErrorMessage(err: unknown): string;
 
 export declare const MIN_TEAMS_TO_START: number;
 export declare function shuffleArray<T>(array: T[]): T[];
@@ -212,7 +253,9 @@ export declare function transactTeamSale(currentTeam: Record<string, unknown> | 
 export declare function transactRoomPlayersSale(currentRoom: Record<string, unknown> | null, params: Record<string, unknown>): Record<string, unknown> | undefined;
 export declare function transactAdvance(currentLive: Record<string, unknown> | null, params: Record<string, unknown>): Record<string, unknown> | undefined;
 
-export declare function computeBotValuation(params: Record<string, unknown>): Record<string, unknown>;
+export declare function computeBotValuation(params: Record<string, unknown>): number;
+export declare function resolveZigzagPhase(params: Record<string, unknown>): 'aggressive' | 'cautious';
+export declare function evaluateBotAction(params: Record<string, unknown>): Record<string, unknown>;
 export declare function evaluateBotBid(params: Record<string, unknown>): Record<string, unknown> | null;
 export declare function isSoloBotRoom(players: unknown): boolean;
 export declare function simulateBotLot(params: Record<string, unknown>): Record<string, unknown>;

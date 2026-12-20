@@ -57,11 +57,12 @@ export function createSoloBotLoop({
   let lastCycleKey = null;
   let scheduledBidAt = 0;
   let allBotsPassed = false;
+  let thinkingSentForKey = null;
 
   function tick(now = Date.now()) {
     const state = typeof getState === 'function' ? getState() : null;
     const currentLot = state?.currentAuction || state?.currentLot;
-    if (!state || state.status === 'completed' || currentLot?.status === 'paused') {
+    if (!state || state.status !== 'active' || currentLot?.status === 'paused') {
       return null;
     }
 
@@ -89,6 +90,7 @@ export function createSoloBotLoop({
         if (cycleKey !== lastCycleKey) {
           lastCycleKey = cycleKey;
           allBotsPassed = false;
+          thinkingSentForKey = null;
           const timerMs = (state.settings?.bidTimer || 10) * 1000;
           if (remaining > 500) {
             const delay = calculateBotDelay({
@@ -97,6 +99,23 @@ export function createSoloBotLoop({
               remainingMs: remaining,
             });
             scheduledBidAt = now + delay;
+            const eligibleBots = (state.players || []).filter(
+              (p) => (p.isBot || String(p.id || '').startsWith('bot_')) && p.id !== currentLot.highBidderId,
+            );
+            if (eligibleBots.length > 0 && thinkingSentForKey !== cycleKey) {
+              thinkingSentForKey = cycleKey;
+              const picked = eligibleBots[Math.floor(Math.random() * eligibleBots.length)];
+              updateState({
+                type: 'BOT_THINKING',
+                bot: {
+                  botId: picked.id,
+                  name: picked.name,
+                  teamId: picked.team,
+                  personality: picked.personalityLabel || '',
+                },
+                now,
+              });
+            }
           } else {
             scheduledBidAt = 0;
           }

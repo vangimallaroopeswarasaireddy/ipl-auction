@@ -4,7 +4,7 @@ import {
   SERVER_LOCAL,
   getServerFromSearch,
 } from '../lib/auctionServers';
-import { isLocalRoom, loadLocalSoloRoom } from '../lib/localAuctionEngine';
+import { isLocalRoom, loadLocalSoloRoom } from '../lib/localSoloStore';
 
 /**
  * Resolves whether an auction room runs device-local solo mode or against

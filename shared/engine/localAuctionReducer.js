@@ -1,9 +1,9 @@
 import { IPL_PLAYERS } from '../data/players.js';
-import { TEAMS } from '../data/teams.js';
+import { TEAMS, assignAiBotsToTeams } from '../data/teams.js';
 import { calculateCustomTeamState } from '../data/retentions.js';
 import { toFiniteNumber, countOverseas, isOverseasPlayer, r2 } from './auctionDisplay.js';
 import { getNextBidAmount, generatePlayerOrder } from './auctionRules.js';
-import { evaluateBotBid } from './botEngine.js';
+import { evaluateBotAction } from './botEngine.js';
 import { simulateBotLot, simulateRemainingAuction } from './botSimulation.js';
 
 export const SCHEMA_VERSION = 1;
@@ -124,19 +124,36 @@ export function localAuctionReducer(state, action) {
       ];
 
       const ARCHETYPES = ['star_hunter', 'moneyball', 'bowling_first', 'balanced'];
-      TEAMS.forEach((t, idx) => {
-        if (t.id === humanTeamId) return;
+      const availableBotTeams = TEAMS.filter((t) => t.id !== humanTeamId);
+      const botAssignments = assignAiBotsToTeams(availableBotTeams, players);
+      const botStates = {};
+
+      botAssignments.forEach(({ team: t, botName, personalityKey, personalityLabel, archetype }, idx) => {
         const botId = `bot_${t.id}`;
         const botState = isMini ? calculateCustomTeamState(t.id) : null;
-        const botArchetype = ARCHETYPES[(idx + (Math.abs(Number(seed)) || 0)) % ARCHETYPES.length];
+        const resolvedArchetype = archetype || ARCHETYPES[(idx + (Math.abs(Number(seed)) || 0)) % ARCHETYPES.length];
+        const initialZigzagPhase = personalityKey === 'zigzag' ? 'aggressive' : null;
+
+        botStates[botId] = {
+          name: botName,
+          teamId: t.id,
+          personalityKey: personalityKey || resolvedArchetype,
+          personalityLabel: personalityLabel || '',
+          zigzagPhase: initialZigzagPhase,
+          lastStatusLotId: null,
+        };
 
         players.push({
           id: botId,
-          name: t.botName || `${t.name} Bot`,
+          name: botName,
           team: t.id,
           teamName: t.name,
           isHost: false,
           isBot: true,
+          isOnline: true,
+          presenceStatus: 'online',
+          personalityKey: personalityKey || resolvedArchetype,
+          personalityLabel: personalityLabel || '',
           spent: botState ? botState.totalSpent : 0,
           squadCount: botState ? botState.retainedSquad.length : 0,
         });
@@ -147,7 +164,11 @@ export function localAuctionReducer(state, action) {
           userId: botId,
           teamId: t.id,
           teamName: t.name,
-          archetype: botArchetype,
+          botName,
+          personalityKey: personalityKey || resolvedArchetype,
+          personalityLabel: personalityLabel || '',
+          archetype: resolvedArchetype,
+          zigzagPhase: initialZigzagPhase,
           budgetRemaining: botState ? botState.remainingPurse : budget,
           spent: botState ? botState.totalSpent : 0,
           squad: botState ? botState.retainedSquad : [],
@@ -160,20 +181,37 @@ export function localAuctionReducer(state, action) {
 
       const firstPlayer = IPL_PLAYERS[playerOrder[0]] || IPL_PLAYERS[0];
       const now = action.now || Date.now();
+      const initialStatus = action.initialStatus === 'waiting' ? 'waiting' : 'active';
+      const botNamesSummary = botAssignments.map((a) => a.botName).join(', ');
+      const lotState = {
+        playerId: firstPlayer.id,
+        currentBid: 0,
+        bidSeq: 0,
+        highBidderId: '',
+        highBidderName: '',
+        highBidderTeamId: '',
+        thinkingBot: null,
+        timerEndsAt: initialStatus === 'active' ? now + bidTimer * 1000 : null,
+        status: 'bidding',
+        pausedRemainingMs: null,
+      };
 
       return {
         id: roomId,
         hostId: humanUser.uid,
         hostName: humanUser.displayName || 'Manager',
-        status: 'active',
+        status: initialStatus,
         auctionType,
         server: 'local',
+        isSoloBotRoom: true,
         squadLimit,
         overseasLimit,
         settings: { bidTimer, budget },
         players,
         roomTeams,
         teams: roomTeams,
+        botStates,
+        recentBids: [],
         playerOrder,
         currentPlayerIndex: 0,
         rngSeed: seed,
@@ -182,31 +220,62 @@ export function localAuctionReducer(state, action) {
         messages: [
           {
             id: `msg_init_${roomId}`,
-            text: `Single player auction started with 9 AI Bots. Mode: ${auctionType.toUpperCase()}.`,
+            text: `AI auction ready with ${botNamesSummary}. Mode: ${auctionType.toUpperCase()}.`,
             type: 'log',
             timestamp: now,
           },
         ],
-        currentAuction: {
-          playerId: firstPlayer.id,
-          currentBid: 0,
-          highBidderId: '',
-          highBidderName: '',
-          highBidderTeamId: '',
-          timerEndsAt: now + bidTimer * 1000,
-          status: 'bidding',
-          pausedRemainingMs: null,
-        },
-        currentLot: {
-          playerId: firstPlayer.id,
-          currentBid: 0,
-          highBidderId: '',
-          highBidderName: '',
-          highBidderTeamId: '',
-          timerEndsAt: now + bidTimer * 1000,
-          status: 'bidding',
-          pausedRemainingMs: null,
-        },
+        currentAuction: lotState,
+        currentLot: lotState,
+      };
+    }
+
+    case 'START_AUCTION': {
+      if (!state || state.status !== 'waiting') return state;
+      const { now = Date.now() } = action;
+      const timerSec = state.settings?.bidTimer || 10;
+      const live = state.currentAuction || state.currentLot || {};
+      const activeLot = {
+        ...live,
+        status: 'bidding',
+        thinkingBot: null,
+        timerEndsAt: now + timerSec * 1000,
+        pausedRemainingMs: null,
+      };
+      return {
+        ...state,
+        status: 'active',
+        currentAuction: activeLot,
+        currentLot: activeLot,
+        messages: [
+          ...(state.messages || []).slice(-50),
+          {
+            id: `msg_start_${now}`,
+            text: 'Auction started',
+            type: 'log',
+            timestamp: now,
+          },
+        ],
+      };
+    }
+
+    case 'BOT_THINKING': {
+      if (!state || state.status !== 'active') return state;
+      const live = state.currentAuction;
+      if (!live || live.status !== 'bidding') return state;
+      const thinkingBot = action.bot && action.bot.name
+        ? {
+            botId: action.bot.botId || '',
+            name: action.bot.name,
+            teamId: action.bot.teamId || '',
+            personality: action.bot.personality || '',
+          }
+        : null;
+      const updatedLot = { ...live, thinkingBot };
+      return {
+        ...state,
+        currentAuction: updatedLot,
+        currentLot: updatedLot,
       };
     }
 
@@ -258,29 +327,56 @@ export function localAuctionReducer(state, action) {
 
       const timerSec = state.settings?.bidTimer || 10;
       const teamObj = TEAMS.find((t) => t.id === bidderTeam.teamId);
-      const bidderName = bidderTeam.userId.startsWith('bot_')
-        ? (teamObj?.botName || `${teamObj?.name || 'Bot'} Bot`)
-        : state.hostName || 'Manager';
+      const bidderParticipant = (state.players || []).find((p) => p.id === bidderId);
+      const bidderName = bidderParticipant?.name
+        || (bidderTeam.userId.startsWith('bot_')
+          ? (bidderTeam.botName || teamObj?.botName || `${teamObj?.name || 'Bot'} Bot`)
+          : state.hostName || 'Manager');
+      const isIncrease = Boolean(live.highBidderId && toFiniteNumber(live.currentBid, 0) > 0);
+      const nextBidSeq = toFiniteNumber(live.bidSeq, 0) + 1;
 
       const updatedLot = {
         ...live,
         currentBid: nextBid,
+        bidSeq: nextBidSeq,
         highBidderId: bidderId,
         highBidderName: bidderName,
         highBidderTeamId: bidderTeam.teamId,
+        thinkingBot: null,
         timerEndsAt: now + timerSec * 1000,
+      };
+
+      const bidEntry = {
+        id: `bid_${now}_${nextBidSeq}`,
+        bidSeq: nextBidSeq,
+        lotIndex: state.currentPlayerIndex,
+        playerId: player.id,
+        playerName: player.name,
+        teamId: bidderTeam.teamId,
+        bidderName,
+        bidAmount: nextBid,
+        timestamp: now,
       };
 
       return {
         ...state,
         currentAuction: updatedLot,
         currentLot: updatedLot,
+        recentBids: [bidEntry, ...(state.recentBids || [])].slice(0, 20),
         messages: [
           ...state.messages.slice(-50),
           {
             id: `bid_${now}_${Math.random().toString(36).slice(2, 7)}`,
-            text: `New bid: ₹${nextBid.toFixed(2)} Cr by ${bidderName}`,
+            text: isIncrease
+              ? `${bidderName} (${bidderTeam.teamId}) increased the bid to ₹${nextBid.toFixed(2)} Cr.`
+              : `${bidderName} (${bidderTeam.teamId}) placed a bid of ₹${nextBid.toFixed(2)} Cr.`,
             type: 'log',
+            metadata: {
+              action: isIncrease ? 'increase' : 'bid',
+              bidderName,
+              teamId: bidderTeam.teamId,
+              bid: nextBid,
+            },
             timestamp: now,
           },
         ],
@@ -302,54 +398,151 @@ export function localAuctionReducer(state, action) {
 
       const rng = createSeededRng(state.rngSeed + now);
       const shuffledBots = [...botTeams].sort(() => rng() - 0.5);
+      const nextBotStates = { ...(state.botStates || {}) };
+      const updatedRoomTeams = state.roomTeams.map((t) => ({ ...t }));
+      let statusMessage = null;
 
       for (const bTeam of shuffledBots) {
         if (bTeam.userId === live.highBidderId) continue;
 
-        const decision = evaluateBotBid({
+        const mem = nextBotStates[bTeam.userId] || {};
+        const botParticipant = (state.players || []).find((p) => p.id === bTeam.userId);
+        const resolvedBotName = bTeam.botName || botParticipant?.name || mem.name;
+        const enrichedBotTeam = {
+          ...bTeam,
+          botName: resolvedBotName,
+          personalityKey: bTeam.personalityKey || botParticipant?.personalityKey || mem.personalityKey || bTeam.archetype,
+          personalityLabel: bTeam.personalityLabel || botParticipant?.personalityLabel || mem.personalityLabel,
+          zigzagPhase: mem.zigzagPhase || bTeam.zigzagPhase,
+        };
+
+        const decision = evaluateBotAction({
           player,
           currentBid: live.currentBid,
           highBidderId: live.highBidderId,
-          botTeam: bTeam,
+          botTeam: enrichedBotTeam,
           squadLimit: state.squadLimit,
           overseasLimit: state.overseasLimit,
           initialBudget: state.settings?.budget || 120,
           randomFn: rng,
         });
 
+        if (decision?.nextZigzagPhase) {
+          nextBotStates[bTeam.userId] = {
+            ...mem,
+            zigzagPhase: decision.nextZigzagPhase,
+          };
+          const teamIdx = updatedRoomTeams.findIndex((t) => t.userId === bTeam.userId);
+          if (teamIdx >= 0) {
+            updatedRoomTeams[teamIdx] = {
+              ...updatedRoomTeams[teamIdx],
+              zigzagPhase: decision.nextZigzagPhase,
+            };
+          }
+        }
+
         if (decision && decision.shouldBid) {
           const teamObj = TEAMS.find((t) => t.id === decision.teamId);
-          const botName = teamObj?.botName || (teamObj ? `${teamObj.name} Bot` : 'Bot');
+          const botName = decision.botName || resolvedBotName || teamObj?.botName || (teamObj ? `${teamObj.name} Bot` : 'Bot');
           const timerSec = state.settings?.bidTimer || 10;
+          const nextBidSeq = toFiniteNumber(live.bidSeq, 0) + 1;
+          const isIncrease = decision.action === 'increase';
 
           const updatedLot = {
             ...live,
             currentBid: decision.nextBid,
+            bidSeq: nextBidSeq,
             highBidderId: decision.botUserId,
             highBidderName: botName,
             highBidderTeamId: decision.teamId,
+            thinkingBot: null,
             timerEndsAt: now + timerSec * 1000,
+          };
+
+          const bidEntry = {
+            id: `bid_bot_${now}_${nextBidSeq}`,
+            bidSeq: nextBidSeq,
+            lotIndex: state.currentPlayerIndex,
+            playerId: player.id,
+            playerName: player.name,
+            teamId: decision.teamId,
+            bidderName: botName,
+            bidAmount: decision.nextBid,
+            personality: decision.personalityLabel || '',
+            timestamp: now,
           };
 
           return {
             ...state,
             rngSeed: (state.rngSeed + 1) >>> 0,
+            botStates: nextBotStates,
+            roomTeams: updatedRoomTeams,
+            teams: updatedRoomTeams,
             currentAuction: updatedLot,
             currentLot: updatedLot,
+            recentBids: [bidEntry, ...(state.recentBids || [])].slice(0, 20),
             messages: [
               ...state.messages.slice(-50),
               {
                 id: `bid_bot_${now}_${Math.random().toString(36).slice(2, 7)}`,
-                text: `New bid: ₹${decision.nextBid.toFixed(2)} Cr by ${botName}`,
+                text: isIncrease
+                  ? `${botName} (${decision.teamId}) increased the bid to ₹${decision.nextBid.toFixed(2)} Cr.`
+                  : `${botName} (${decision.teamId}) placed a bid of ₹${decision.nextBid.toFixed(2)} Cr.`,
                 type: 'log',
+                metadata: {
+                  action: decision.action,
+                  botName,
+                  teamId: decision.teamId,
+                  bid: decision.nextBid,
+                  personality: decision.personalityLabel || '',
+                },
                 timestamp: now,
               },
             ],
           };
         }
+
+        if (
+          !statusMessage &&
+          decision &&
+          !decision.shouldBid &&
+          decision.message &&
+          mem.lastStatusLotId !== live.playerId &&
+          (decision.reason === 'limit_reached' || decision.reason === 'passed')
+        ) {
+          nextBotStates[bTeam.userId] = {
+            ...(nextBotStates[bTeam.userId] || mem),
+            lastStatusLotId: live.playerId,
+          };
+          statusMessage = {
+            id: `bot_status_${now}_${bTeam.userId}`,
+            text:
+              decision.reason === 'limit_reached'
+                ? `${decision.botName} (${decision.teamId}) has reached his bidding limit.`
+                : `${decision.botName} (${decision.teamId}) passed on this player.`,
+            type: 'log',
+            metadata: {
+              action: decision.reason,
+              botName: decision.botName,
+              teamId: decision.teamId,
+              personality: decision.personalityLabel || '',
+            },
+            timestamp: now,
+          };
+        }
       }
 
-      return state;
+      const clearedLot = { ...live, thinkingBot: null };
+      return {
+        ...state,
+        rngSeed: (state.rngSeed + 1) >>> 0,
+        botStates: nextBotStates,
+        roomTeams: updatedRoomTeams,
+        teams: updatedRoomTeams,
+        currentAuction: clearedLot,
+        currentLot: clearedLot,
+        messages: statusMessage ? [...state.messages.slice(-50), statusMessage] : state.messages,
+      };
     }
 
     case 'RESOLVE_LOT': {
@@ -453,6 +646,7 @@ export function localAuctionReducer(state, action) {
         const resolvedLot = {
           ...live,
           status: isSold ? 'sold' : 'unsold',
+          thinkingBot: null,
           celebrationEndsAt: now + celebrationMs,
           timerEndsAt: now + celebrationMs,
         };
@@ -510,9 +704,11 @@ export function localAuctionReducer(state, action) {
         playerId: nextPlayer.id,
         // Cloud opens each lot at 0; the first bid equals the base price.
         currentBid: 0,
+        bidSeq: 0,
         highBidderId: '',
         highBidderName: '',
         highBidderTeamId: '',
+        thinkingBot: null,
         timerEndsAt: now + timerSec * 1000,
         status: 'bidding',
         pausedRemainingMs: null,
@@ -594,9 +790,11 @@ export function localAuctionReducer(state, action) {
         playerId: nextPlayer.id,
         // Cloud opens each lot at 0; the first bid equals the base price.
         currentBid: 0,
+        bidSeq: 0,
         highBidderId: '',
         highBidderName: '',
         highBidderTeamId: '',
+        thinkingBot: null,
         timerEndsAt: now + timerSec * 1000,
         status: 'bidding',
         pausedRemainingMs: null,
@@ -620,6 +818,7 @@ export function localAuctionReducer(state, action) {
       const pausedLot = {
         ...live,
         status: 'paused',
+        thinkingBot: null,
         pausedRemainingMs: remainingMs,
       };
 
@@ -651,6 +850,7 @@ export function localAuctionReducer(state, action) {
       };
     }
 
+    case 'PASS_LOT':
     case 'SKIP_LOT': {
       if (!state || state.status !== 'active') return state;
       const live = state.currentAuction;

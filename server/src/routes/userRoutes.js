@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
 import { asyncHandler, HttpError, validateBody } from '../middleware/validate.js';
-import { recordAuditLog } from '../middleware/auth.js';
+import { invalidateUserAuthCache, recordAuditLog } from '../middleware/auth.js';
 
 const updateProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(60).optional(),
@@ -36,13 +36,18 @@ export function createUserRoutes({ db, auth }) {
     auth.authenticate,
     asyncHandler(async (req, res) => {
       const row = await db.query(
-        `SELECT u.id, u.email, u.display_name, u.is_guest, p.favorite_team_id, p.theme_preference, p.notifications_enabled, p.preferred_platform, p.bio
+        `SELECT u.id, u.email, u.display_name, u.auth_provider, u.is_guest, u.password_hash, p.favorite_team_id, p.theme_preference, p.notifications_enabled, p.preferred_platform, p.bio
          FROM users u
          LEFT JOIN user_profiles p ON p.user_id = u.id
          WHERE u.id = $1 LIMIT 1`,
         [req.user.id]
       );
-      res.json({ data: row.rows[0] || null });
+      const profile = row.rows[0];
+      if (!profile) {
+        return res.json({ data: null });
+      }
+      const { password_hash: passwordHash, ...safeProfile } = profile;
+      res.json({ data: { ...safeProfile, has_password: Boolean(passwordHash) } });
     })
   );
 
@@ -52,12 +57,13 @@ export function createUserRoutes({ db, auth }) {
     validateBody(updateProfileSchema),
     asyncHandler(async (req, res) => {
       const { displayName, favoriteTeam, themePreference, notificationsEnabled, preferredPlatform, bio } = req.body;
-      if (displayName) {
-        await db.query(
-          `UPDATE users SET display_name = $2, updated_at = NOW() WHERE id = $1`,
-          [req.user.id, displayName]
-        );
-      }
+        if (displayName) {
+          await db.query(
+            `UPDATE users SET display_name = $2, updated_at = NOW() WHERE id = $1`,
+            [req.user.id, displayName]
+          );
+          invalidateUserAuthCache(db, req.user.id);
+        }
 
       const existing = await db.query(
         `SELECT * FROM user_profiles WHERE user_id = $1 LIMIT 1`,
@@ -131,13 +137,29 @@ export function createUserRoutes({ db, auth }) {
     '/users/history/:participantId',
     auth.authenticate,
     asyncHandler(async (req, res) => {
-      const result = await db.query(
-        `DELETE FROM auction_participants WHERE id = $1 AND user_id = $2 RETURNING id`,
+      const checkRes = await db.query(
+        `SELECT p.id, a.status
+         FROM auction_participants p
+         JOIN auctions a ON a.id = p.auction_id
+         WHERE p.id = $1 AND p.user_id = $2
+         LIMIT 1`,
         [req.params.participantId, req.user.id]
       );
-      if (result.rows.length === 0) {
+      const entry = checkRes.rows[0];
+      if (!entry) {
         throw new HttpError(404, 'History entry not found', 'NOT_FOUND');
       }
+      if (['waiting', 'active', 'paused'].includes(entry.status)) {
+        throw new HttpError(
+          409,
+          'Cannot delete history for a waiting, active, or paused room. Leave or end the room first.',
+          'AUCTION_ACTIVE'
+        );
+      }
+      await db.query(
+        `DELETE FROM auction_participants WHERE id = $1 AND user_id = $2`,
+        [req.params.participantId, req.user.id]
+      );
       res.json({ success: true });
     })
   );
@@ -288,7 +310,19 @@ export function createUserRoutes({ db, auth }) {
             [account.id]
           );
           await client.query(
-            `UPDATE auction_participants SET user_id = NULL WHERE user_id = $1`,
+            `UPDATE auction_participants
+             SET user_id = NULL, participant_name = 'Deleted User'
+             WHERE user_id = $1 AND is_bot = FALSE`,
+            [account.id]
+          );
+          await client.query(
+            `UPDATE bids SET user_id = NULL WHERE user_id = $1`,
+            [account.id]
+          );
+          await client.query(
+            `UPDATE auction_messages
+             SET user_id = NULL, sender_name = 'Deleted User'
+             WHERE user_id = $1`,
             [account.id]
           );
           await client.query(
@@ -314,6 +348,7 @@ export function createUserRoutes({ db, auth }) {
           );
         });
 
+        invalidateUserAuthCache(db, account.id);
         return res.json({ success: true, deleted: true });
       } catch (err) {
         return next(err);

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -12,14 +13,102 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import * as WebBrowser from 'expo-web-browser';
+import * as Google from 'expo-auth-session/providers/google';
 import { APP_NAME, DEVELOPER } from '../../../shared/index.js';
+import { MOBILE_CONFIG } from '../config/env';
 import { formatMobileAuthError, useAuth } from '../contexts/AuthContext';
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
+
+WebBrowser.maybeCompleteAuthSession();
+
+interface GoogleBtnProps {
+  disabled: boolean;
+  colors: any;
+  onStart: () => void;
+  onIdToken: (token: string) => Promise<void>;
+  onError: (msg: string) => void;
+  onDone: () => void;
+}
+
+function GoogleConfiguredButton({
+  disabled,
+  colors,
+  onStart,
+  onIdToken,
+  onError,
+  onDone,
+}: GoogleBtnProps) {
+  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
+    webClientId: MOBILE_CONFIG.googleWebClientId || undefined,
+    androidClientId: MOBILE_CONFIG.googleAndroidClientId || undefined,
+    iosClientId: MOBILE_CONFIG.googleIosClientId || undefined,
+  });
+
+  useEffect(() => {
+    if (!response) return;
+    if (response.type === 'success') {
+      const idToken = response.params?.id_token || (response as any).authentication?.idToken;
+      if (idToken) {
+        onIdToken(idToken).catch((e) => onError(formatMobileAuthError(e))).finally(onDone);
+      } else {
+        onError('Google Sign-In did not return an ID token.');
+        onDone();
+      }
+    } else if (response.type === 'error') {
+      onError(response.error?.message || 'Google Sign-In failed. Please try again.');
+      onDone();
+    } else {
+      onDone();
+    }
+  }, [response, onIdToken, onError, onDone]);
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="Continue with Google"
+      disabled={disabled || !request}
+      onPress={() => {
+        onStart();
+        promptAsync().catch((e) => {
+          onError(formatMobileAuthError(e));
+          onDone();
+        });
+      }}
+      style={[
+        styles.googleBtn,
+        { backgroundColor: colors.surfaceAlt, borderColor: colors.border, opacity: disabled || !request ? 0.6 : 1 },
+      ]}
+    >
+      <Ionicons name="logo-google" size={18} color={colors.text} />
+      <Text style={[styles.googleText, { color: colors.text }]}>Continue with Google</Text>
+    </TouchableOpacity>
+  );
+}
 
 export function AuthScreen() {
   const { colors, isDark, toggleTheme } = useAppTheme();
   const { isTablet } = useResponsive();
-  const { loginWithEmail, registerWithEmail, loginAsGuest, forgotPassword, resetPassword } = useAuth();
+  const { loginWithEmail, registerWithEmail, loginWithGoogleIdToken, loginAsGuest, forgotPassword, resetPassword } = useAuth();
+
+  const isExpoGo =
+    Platform.OS !== 'web' &&
+    (Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
+      Constants.appOwnership === 'expo');
+  const hasPlatformGoogleId =
+    Platform.OS === 'android'
+      ? Boolean(MOBILE_CONFIG.googleAndroidClientId || MOBILE_CONFIG.googleWebClientId)
+      : Platform.OS === 'ios'
+      ? Boolean(MOBILE_CONFIG.googleIosClientId || MOBILE_CONFIG.googleWebClientId)
+      : Boolean(MOBILE_CONFIG.googleWebClientId);
+  const canInvokeNativeGoogleHook =
+    !isExpoGo &&
+    (Platform.OS === 'android'
+      ? Boolean(MOBILE_CONFIG.googleAndroidClientId)
+      : Platform.OS === 'ios'
+      ? Boolean(MOBILE_CONFIG.googleIosClientId)
+      : Boolean(MOBILE_CONFIG.googleWebClientId));
 
   const [tab, setTab] = useState<'login' | 'register' | 'guest'>('login');
   const [forgotMode, setForgotMode] = useState(false);
@@ -364,6 +453,84 @@ export function AuthScreen() {
               </TouchableOpacity>
             )}
 
+            {tab !== 'guest' && !(tab === 'login' && forgotMode) && (
+              <>
+                <View style={styles.dividerRow}>
+                  <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                  <Text style={[styles.dividerText, { color: colors.textMuted }]}>OR</Text>
+                  <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+                </View>
+
+                {canInvokeNativeGoogleHook ? (
+                  <GoogleConfiguredButton
+                    disabled={busy}
+                    colors={colors}
+                    onStart={() => {
+                      setError(null);
+                      setNotice(null);
+                      setBusy(true);
+                    }}
+                    onIdToken={async (idToken) => {
+                      await loginWithGoogleIdToken(idToken);
+                    }}
+                    onError={(msg) => setError(msg)}
+                    onDone={() => setBusy(false)}
+                  />
+                ) : (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Continue with Google"
+                    disabled={busy}
+                    onPress={() => {
+                      setError(null);
+                      setNotice(
+                        isExpoGo
+                          ? 'Google Sign-In requires a development build (npx expo run:android or an EAS dev build). Google blocks Expo Go\'s exp:// redirect URI — please use Email/Password or Guest Sign-In in Expo Go.'
+                          : Platform.OS === 'android'
+                          ? 'To enable Google Sign-In on Android, add EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID (package app.iplauction.mobile + SHA-1) and EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env, then rebuild with a dev build.'
+                          : Platform.OS === 'ios'
+                          ? 'To enable Google Sign-In on iOS, add EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID (bundle app.iplauction.mobile) and EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env.'
+                          : hasPlatformGoogleId
+                          ? 'Google Sign-In requires a native dev build with platform OAuth Client ID.'
+                          : 'Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to mobile/.env to enable Google Sign-In.'
+                      );
+                    }}
+                    style={[
+                      styles.googleBtn,
+                      { backgroundColor: colors.surfaceAlt, borderColor: colors.border, opacity: busy ? 0.6 : 1 },
+                    ]}
+                  >
+                    <Ionicons name="logo-google" size={18} color={colors.text} />
+                    <Text style={[styles.googleText, { color: colors.text }]}>Continue with Google</Text>
+                  </TouchableOpacity>
+                )}
+              </>
+            )}
+
+            <Text style={[styles.policyNotice, { color: colors.textMuted }]}>
+              By continuing, you confirm you are at least 13 years old and acknowledge our{' '}
+              <Text
+                accessibilityRole="link"
+                onPress={() => {
+                  Linking.openURL('https://www.iplauctionlive.com/terms').catch(() => {});
+                }}
+                style={{ color: colors.primary, textDecorationLine: 'underline' }}
+              >
+                Terms
+              </Text>{' '}
+              and{' '}
+              <Text
+                accessibilityRole="link"
+                onPress={() => {
+                  Linking.openURL('https://www.iplauctionlive.com/privacy').catch(() => {});
+                }}
+                style={{ color: colors.primary, textDecorationLine: 'underline' }}
+              >
+                Privacy Policy
+              </Text>
+              .
+            </Text>
+
           </View>
 
           <View style={styles.footer}>
@@ -461,6 +628,21 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   submitText: { fontSize: 14, fontWeight: '900', letterSpacing: 0.4 },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 2,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
   googleBtn: {
     borderRadius: 14,
     borderWidth: 1,
@@ -474,4 +656,5 @@ const styles = StyleSheet.create({
   footer: { alignItems: 'center', marginTop: 28, gap: 4 },
   devCredit: { fontSize: 12, fontWeight: '800' },
   devSub: { fontSize: 10, textAlign: 'center' },
+  policyNotice: { fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 12 },
 });

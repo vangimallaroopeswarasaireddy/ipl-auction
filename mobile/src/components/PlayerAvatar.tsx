@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 interface Props {
@@ -25,31 +25,17 @@ function getInitials(name = 'Player') {
 export function PlayerAvatar({ name = 'Player', uri, size = 56, accentColor = '#D4AF37' }: Props) {
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+
   const isNativeBitmapUrl =
     Boolean(uri) &&
     typeof uri === 'string' &&
     uri.startsWith('http') &&
     !uri.includes('/default.png');
 
-  if (isNativeBitmapUrl && !failed) {
-    return (
-      <Image
-        source={{ uri: uri as string }}
-        style={[
-          styles.image,
-          {
-            width: size,
-            height: size,
-            borderRadius: Math.round(size * 0.25),
-            borderColor: accentColor,
-          },
-        ]}
-        onError={() => setFailed(true)}
-        resizeMode="cover"
-      />
-    );
-  }
-
+  const radius = Math.round(size * 0.25);
   return (
     <View
       style={[
@@ -57,7 +43,7 @@ export function PlayerAvatar({ name = 'Player', uri, size = 56, accentColor = '#
         {
           width: size,
           height: size,
-          borderRadius: Math.round(size * 0.25),
+          borderRadius: radius,
           borderColor: accentColor,
         },
       ]}
@@ -65,20 +51,37 @@ export function PlayerAvatar({ name = 'Player', uri, size = 56, accentColor = '#
       <Text style={[styles.initials, { fontSize: Math.round(size * 0.34) }]}>
         {getInitials(name)}
       </Text>
+      {isNativeBitmapUrl && !failed && (
+        <Image
+          source={{ uri: uri as string }}
+          style={[
+            styles.imageOverlay,
+            {
+              width: size,
+              height: size,
+              borderRadius: radius,
+            },
+          ]}
+          onError={() => setFailed(true)}
+          resizeMode="cover"
+        />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  image: {
-    borderWidth: 1.5,
-    backgroundColor: '#131926',
+  imageOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
   fallback: {
     borderWidth: 1.5,
     backgroundColor: '#141B2D',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   initials: {
     color: '#F8FAFC',

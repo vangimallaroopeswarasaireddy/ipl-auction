@@ -2,14 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  AI_BOT_ROSTER,
   IPL_PLAYERS,
   TEAMS,
+  assignAiBotsToTeams,
   calculateCustomTeamState,
   localAuctionReducer,
+  evaluateBotAction,
   evaluateBotBid,
   buildAuctionServers,
   buildSoloPersistPayload,
   getNextBidAmount,
+  normalizeRoomCode,
+  shouldAcceptAuctionSnapshot,
+  formatBidErrorMessage,
   SERVER_LOCAL,
 } from '../../shared/index.js';
 
@@ -103,4 +109,71 @@ test('mobile multi-server EXPO_PUBLIC config connects to same RTDB nodes as web'
   assert.equal(servers[0].id, 'server-1');
   assert.equal(servers[1].id, 'server-2');
   assert.equal(TEAMS.length, 10);
+});
+
+test('mobile named AI bots: exact 9 names, Zigzag oscillation, waiting lobby start, PASS_LOT, and recentBids', () => {
+  const expectedNames = ['Sai', 'Santhosh', 'Vishnu', 'Manish', 'Shankar', 'Karthik', 'Jashwanth', 'Rohan', 'Phani'];
+  assert.deepEqual(AI_BOT_ROSTER.map((b) => b.name), expectedNames);
+
+  const assigned = assignAiBotsToTeams(TEAMS.filter((t) => t.id !== 'SRH'), [{ id: 'u1', team: 'SRH', isBot: false }]);
+  assert.deepEqual(assigned.map((a) => a.botName), expectedNames);
+  assert.equal(new Set(assigned.map((a) => a.team.id)).size, 9);
+
+  let state = localAuctionReducer(null, {
+    type: 'INIT_AUCTION',
+    roomId: 'SOLO-MBL-AI',
+    humanUser: { uid: 'mob_ai_user', displayName: 'Sai Mobile', team: 'SRH' },
+    auctionType: 'mega',
+    initialStatus: 'waiting',
+    seed: 123,
+    now: 1000,
+    bidTimer: 10,
+  });
+
+  assert.equal(state.status, 'waiting');
+  assert.deepEqual(state.players.filter((p) => p.isBot).map((p) => p.name), expectedNames);
+
+  state = localAuctionReducer(state, { type: 'START_AUCTION', now: 2000 });
+  assert.equal(state.status, 'active');
+
+  state = localAuctionReducer(state, {
+    type: 'PLACE_BID',
+    bidderId: 'mob_ai_user',
+    now: 2500,
+  });
+  assert.equal(state.currentAuction.highBidderId, 'mob_ai_user');
+  assert.equal(state.recentBids.length, 1);
+
+  const star = IPL_PLAYERS.find((p) => p.rating >= 90) || IPL_PLAYERS[0];
+  const zz = evaluateBotAction({
+    player: star,
+    currentBid: 0,
+    highBidderId: '',
+    botTeam: { userId: 'bot_MI', teamId: 'MI', botName: 'Sai', personalityKey: 'zigzag', zigzagPhase: 'aggressive', budgetRemaining: 100, squad: [] },
+    randomFn: () => 0.1,
+  });
+  assert.equal(zz.shouldBid, true);
+  assert.equal(zz.nextZigzagPhase, 'cautious');
+  assert.equal(zz.message, 'Sai placed a bid.');
+
+  const prePass = state.currentAuction.playerId;
+  state = localAuctionReducer(state, { type: 'PASS_LOT', now: 4000 });
+  assert.equal(state.currentAuction.playerId, prePass);
+  assert.ok(state.currentAuction.status === 'sold' || state.currentAuction.status === 'unsold');
+});
+
+test('mobile snapshot ordering, room code normalization, and bid error formatting match backend contract', () => {
+  assert.equal(normalizeRoomCode('  ab12cd '), 'AB12CD');
+  const first = shouldAcceptAuctionSnapshot({ auction: { id: 'R1', status: 'active', live_state: { lotSeq: 1, stateSeq: 5, bidSeq: 3 } } }, null);
+  assert.equal(first.accept, true);
+  const staleLot = shouldAcceptAuctionSnapshot({ auction: { id: 'R1', status: 'active', live_state: { lotSeq: 0, stateSeq: 9, bidSeq: 9 } } }, first.nextCursor);
+  assert.equal(staleLot.accept, false);
+  assert.equal(staleLot.reason, 'stale_lot');
+  const stale = shouldAcceptAuctionSnapshot({ auction: { id: 'R1', status: 'active', live_state: { lotSeq: 1, stateSeq: 4, bidSeq: 2 } } }, first.nextCursor);
+  assert.equal(stale.accept, false);
+  assert.equal(stale.reason, 'stale_state_seq');
+  const newer = shouldAcceptAuctionSnapshot({ auction: { id: 'R1', status: 'active', live_state: { lotSeq: 1, stateSeq: 6, bidSeq: 4 } } }, first.nextCursor);
+  assert.equal(newer.accept, true);
+  assert.equal(newer.reason, 'next_state_seq');
+  assert.match(formatBidErrorMessage({ code: 'REQUEST_TIMEOUT', isTimeout: true }), /timed out/i);
 });

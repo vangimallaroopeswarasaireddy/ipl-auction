@@ -215,8 +215,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return saved;
   };
 
-  const loginWithGoogleIdToken = async () => {
-    throw new Error('Use Email/Password or Guest Sign-In to connect to the IPL Auction server.');
+  const loginWithGoogleIdToken = async (idToken: string) => {
+    const cleanToken = String(idToken || '').trim();
+    if (!cleanToken) {
+      throw new Error('Google Sign-In did not return an ID token.');
+    }
+    const res = await apiFetch<{ accessToken: string; refreshToken: string; user: any }>(
+      '/api/auth/google',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          credential: cleanToken,
+          platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        }),
+      }
+    );
+    const saved = await saveAuthSession({
+      accessToken: res.accessToken,
+      refreshToken: res.refreshToken,
+      user: res.user,
+    });
+    if (!saved) throw new Error('Failed to store Google user session');
+    setUser(saved);
+    await syncRemoteProfile();
+    return saved;
   };
 
   const loginAsGuest = async (displayName: string) => {

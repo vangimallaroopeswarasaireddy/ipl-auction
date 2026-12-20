@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   ScrollView,
   Share,
   StyleSheet,
@@ -11,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { TEAMS, calculateCustomTeamState, formatCrores } from '../../../shared/index.js';
+import { AI_BOT_ROSTER, SERVER_LOCAL, TEAMS, calculateCustomTeamState, formatCrores } from '../../../shared/index.js';
 import { TeamCrestBadge } from '../components/TeamCrestBadge';
 import { useAuth } from '../contexts/AuthContext';
 import { useAuction } from '../contexts/AuctionContext';
@@ -25,6 +26,7 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
   const {
     room,
     loading,
+    socketStatus,
     syncError,
     messages,
     subscribeToRoom,
@@ -39,6 +41,9 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
   const [chatInput, setChatInput] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showBotGuide, setShowBotGuide] = useState(false);
+  const isLocalSolo = server === SERVER_LOCAL || room?.server === SERVER_LOCAL;
+  const filledCount = (room?.players || []).filter((p) => p.team).length;
 
   useEffect(() => {
     if (roomId) {
@@ -105,6 +110,27 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
     );
   }
 
+  if (room && ['expired', 'offline', 'cancelled'].includes(room.status)) {
+    const cancelled = room.status === 'cancelled';
+    return (
+      <SafeAreaView style={[styles.center, { backgroundColor: colors.bg, padding: 24 }]}>
+        <Ionicons name="time-outline" size={44} color="#F59E0B" />
+        <Text style={[styles.roomTitle, { color: colors.text, textAlign: 'center' }]}>
+          {cancelled ? 'Room Closed by Host' : 'Room Expired'}
+        </Text>
+        <Text style={[styles.roomSub, { color: colors.textMuted, textAlign: 'center', fontSize: 13 }]}>
+          {syncError || 'This auction room expired after 5 minutes of inactivity or creator offline timeout.'}
+        </Text>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={[styles.startBtn, { backgroundColor: colors.primary, paddingHorizontal: 24 }]}
+        >
+          <Text style={[styles.startText, { color: '#FFF' }]}>Back to Dashboard</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
       <View style={[styles.topBar, { borderColor: colors.border }]}>
@@ -118,14 +144,29 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
           </Text>
         </View>
         <TouchableOpacity
-          onPress={handleShare}
+          onPress={() => setShowBotGuide(true)}
+          accessibilityLabel="View AI bot strategies"
           style={[styles.shareBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
-          <Ionicons name="share-social" size={18} color={colors.accent} />
+          <Ionicons name="hardware-chip-outline" size={18} color={colors.accent} />
         </TouchableOpacity>
+        {!isLocalSolo && (
+          <TouchableOpacity
+            onPress={handleShare}
+            accessibilityLabel="Share room invite code"
+            style={[styles.shareBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <Ionicons name="share-social" size={18} color={colors.accent} />
+          </TouchableOpacity>
+        )}
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
+        {socketStatus === 'reconnecting' && (
+          <View style={styles.reconnectBanner}>
+            <Text style={styles.reconnectText}>Reconnecting live presence...</Text>
+          </View>
+        )}
         {(syncError || error) && (
           <View style={styles.errBanner}>
             <Text style={styles.errText}>{syncError || error}</Text>
@@ -137,13 +178,17 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
           <View style={[styles.card, isTablet && styles.flex, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.rowBetween}>
               <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                Select Franchise ({(room?.players || []).filter((p) => p.team).length}/10)
+                Franchises ({filledCount}/10) •{' '}
+                {(room?.players || []).filter((p) => !p.isBot && p.presenceStatus === 'online').length} Online
               </Text>
-              {isHost && (
+              {isHost && !isLocalSolo && (
                 <TouchableOpacity
-                  disabled={actionBusy}
+                  disabled={actionBusy || filledCount >= TEAMS.length}
                   onPress={fillEmptyTeamsWithBots}
-                  style={[styles.botFillBtn, { backgroundColor: colors.primary }]}
+                  style={[
+                    styles.botFillBtn,
+                    { backgroundColor: colors.primary, opacity: filledCount >= TEAMS.length ? 0.45 : 1 },
+                  ]}
                 >
                   <Text style={styles.botFillText}>+ Fill AI Bots</Text>
                 </TouchableOpacity>
@@ -174,16 +219,42 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
                     <TeamCrestBadge teamId={t.id} size="sm" />
                     <View style={styles.flex}>
                       <Text style={[styles.slotName, { color: colors.text }]}>{t.name}</Text>
-                      <Text style={[styles.slotOwner, { color: colors.textMuted }]} numberOfLines={1}>
-                        {claimant ? (isMine ? 'You (Claimed)' : claimant.name) : 'Available'}
-                      </Text>
+                      <View style={styles.presenceRow}>
+                        {claimant && (
+                          <View
+                            style={[
+                              styles.presenceDot,
+                              {
+                                backgroundColor:
+                                  claimant.isBot || claimant.isOnline || claimant.presenceStatus === 'online'
+                                    ? '#10B981'
+                                    : claimant.presenceStatus === 'reconnecting'
+                                    ? '#F59E0B'
+                                    : '#6B7280',
+                              },
+                            ]}
+                          />
+                        )}
+                        <Text style={[styles.slotOwner, { color: colors.textMuted }]} numberOfLines={1}>
+                          {claimant
+                            ? isMine
+                              ? 'You (Online)'
+                              : `${claimant.name} (${isBot ? 'BOT' : (claimant.presenceStatus || (claimant.isOnline ? 'online' : 'offline')).toUpperCase()})`
+                            : 'Available'}
+                        </Text>
+                      </View>
+                      {isBot && claimant?.personalityLabel && (
+                        <Text style={[styles.miniText, { color: colors.accent }]} numberOfLines={1}>
+                          {claimant.personalityLabel}
+                        </Text>
+                      )}
                       {miniInfo && (
                         <Text style={[styles.miniText, { color: colors.accent }]}>
                           ₹{formatCrores(miniInfo.remainingPurse)}Cr left
                         </Text>
                       )}
                     </View>
-                    {isHost && isBot && claimant && (
+                    {isHost && !isLocalSolo && isBot && claimant && (
                       <TouchableOpacity onPress={() => removeBotTeam(claimant.id)}>
                         <Ionicons name="close-circle" size={18} color="#EF4444" />
                       </TouchableOpacity>
@@ -195,19 +266,32 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
 
             {isHost && (
               <TouchableOpacity
-                disabled={actionBusy}
+                disabled={actionBusy || filledCount < 2}
                 onPress={handleStart}
-                style={[styles.startBtn, { backgroundColor: colors.accent }]}
+                style={[styles.startBtn, { backgroundColor: colors.accent, opacity: filledCount < 2 ? 0.5 : 1 }]}
               >
                 <Text style={[styles.startText, { color: colors.accentText }]}>
-                  Start Live Auction
+                  {filledCount < 2 ? 'Need at Least 2 Teams' : 'Start Live Auction'}
                 </Text>
               </TouchableOpacity>
             )}
           </View>
 
-          {/* Chat Column */}
-          <View style={[styles.card, isTablet && { width: 340 }, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {/* Chat Column (multiplayer) or AI Roster Summary (offline solo) */}
+          {isLocalSolo ? (
+            <View style={[styles.card, isTablet && { width: 340 }, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>9 Named AI Strategists</Text>
+              {AI_BOT_ROSTER.map((bot) => (
+                <View key={bot.key} style={{ paddingVertical: 6, borderBottomWidth: 1, borderColor: colors.border }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>
+                    {bot.name} • <Text style={{ color: colors.accent }}>{bot.personalityLabel}</Text>
+                  </Text>
+                  <Text style={{ fontSize: 11, color: colors.textMuted, marginTop: 1 }}>{bot.description}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={[styles.card, isTablet && { width: 340 }, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.sectionTitle, { color: colors.text }]}>Lobby Chat</Text>
             <View style={styles.chatList}>
               {messages.slice(-10).map((m) => (
@@ -244,8 +328,32 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
               </TouchableOpacity>
             </View>
           </View>
+          )}
         </View>
       </ScrollView>
+
+      <Modal visible={showBotGuide} animationType="slide" transparent onRequestClose={() => setShowBotGuide(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 16 }}>
+          <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 20, maxHeight: '85%', padding: 16 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>AI Bidding Strategists</Text>
+              <TouchableOpacity onPress={() => setShowBotGuide(false)}>
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: 8 }}>
+              {AI_BOT_ROSTER.map((bot) => (
+                <View key={bot.key} style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt }}>
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                    {bot.name} • <Text style={{ color: colors.accent }}>{bot.personalityLabel}</Text>
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: colors.textMuted, marginTop: 2 }}>{bot.description}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -283,6 +391,16 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(239,68,68,0.4)',
   },
   errText: { color: '#F87171', fontSize: 12, fontWeight: '700' },
+  reconnectBanner: {
+    backgroundColor: 'rgba(245,158,11,0.16)',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.4)',
+  },
+  reconnectText: { color: '#FCD34D', fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  presenceRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  presenceDot: { width: 7, height: 7, borderRadius: 4 },
   layout: { gap: 14 },
   layoutTablet: { flexDirection: 'row', alignItems: 'flex-start' },
   card: { borderRadius: 20, borderWidth: 1, padding: 16, gap: 12 },

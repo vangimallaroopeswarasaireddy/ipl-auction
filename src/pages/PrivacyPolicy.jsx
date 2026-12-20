@@ -76,9 +76,9 @@ const PrivacyPolicy = () => {
             <Home size={14} />
             <span>Home</span>
           </Link>
-          <ChevronRight size={14} className="text-gray-600" />
-          <span className="text-gray-500">Legal</span>
-          <ChevronRight size={14} className="text-gray-600" />
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
+          <span className="text-gray-400">Legal</span>
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
           <span className="text-white">Privacy Policy</span>
         </div>
       </header>
@@ -101,7 +101,7 @@ const PrivacyPolicy = () => {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 max-w-3xl w-full pb-16 sm:pb-20">
+        <main id="main-content" className="flex-1 max-w-3xl w-full pb-16 sm:pb-20">
           <details className="lg:hidden mb-6 border border-white/10 rounded-md p-4 bg-white/[0.01]">
             <summary className="cursor-pointer text-sm font-medium text-white">On this page</summary>
             <nav className="flex flex-col gap-2 mt-3 border-l border-white/10">
@@ -119,7 +119,10 @@ const PrivacyPolicy = () => {
 
           <div className="mb-8 sm:mb-12 border-b border-white/10 pb-6 sm:pb-8">
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight mb-4">Privacy Policy</h1>
-            <p className="text-sm text-gray-500 mb-6">Last updated: November 15, 2026</p>
+            <p className="text-sm text-gray-400 mb-4">Last updated: December 19, 2026</p>
+            <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3.5 py-2.5 mb-6 leading-relaxed">
+              Status: Working draft prepared for transparency and operator review. This document is not final legal advice; verify jurisdiction-specific obligations before public launch.
+            </p>
             <p className="text-base text-[#E5E5E5] leading-relaxed">
               This policy explains what information IPL Auction collects, how it is used, and which third-party services are involved across Web, Android, and iOS. We aim to collect only the minimal data necessary to provide a real-time multiplayer auction experience.
             </p>
@@ -155,7 +158,7 @@ const PrivacyPolicy = () => {
               <h2 className="text-xl font-semibold text-white mb-4">3. Authentication</h2>
               <div className="space-y-4 text-[#E5E5E5] text-base leading-relaxed">
                 <p>
-                  We authenticate accounts through our independent backend authentication service using Email/Password (salted <code>scrypt</code> password hashing) and temporary Guest sessions backed by signed short-lived JWT access tokens and rotating refresh tokens. We never store plaintext passwords.
+                  We authenticate accounts through our independent backend authentication service using Google Sign-In (server-side verified ID tokens via <code>google-auth-library</code>), Email/Password where enabled on the API (salted <code>scrypt</code> password hashing), and temporary Guest sessions backed by signed short-lived JWT access tokens and rotating refresh tokens. We never store plaintext passwords.
                 </p>
               </div>
             </section>
@@ -182,21 +185,30 @@ const PrivacyPolicy = () => {
               <h2 className="text-xl font-semibold text-white mb-4">6. Data storage and retention</h2>
               <div className="space-y-4 text-[#E5E5E5] text-base leading-relaxed">
                 <p>
-                  Account profiles and completed auction records are stored in PostgreSQL under the platform owner&apos;s administrative control with scheduled automated snapshots.
+                  Account profiles, submitted feedback, and auction records are stored in PostgreSQL under the platform owner&apos;s administrative control until deleted. There is currently no fixed automatic purge window beyond token expiration (short-lived access tokens, refresh tokens expiring after configured days, and 15-minute password-reset codes) and manual/admin maintenance.
                 </p>
                 <p>
-                  Session preferences, theme selection, and device-local Solo vs AI Bot auctions are stored locally in your browser&apos;s <code>localStorage</code> or mobile app storage, which you can clear at any time.
+                  When you delete your account from <strong>/profile</strong> or Mobile <strong>Profile &amp; Settings</strong>, your <code>users</code>, profile, role, refresh-token, password-reset-token, notification, and push-token rows are deleted immediately inside a transaction, and links/names on <code>feedbacks</code>, <code>auction_participants</code>, <code>bids</code>, <code>auction_messages</code>, and <code>audit_logs</code> are anonymized. <em>Known schema note:</em> rooms where you are recorded as <code>host_user_id</code> currently cascade-delete with the host record until an approved schema update converts that foreign key to <code>ON DELETE SET NULL</code>.
+                </p>
+                <p>
+                  Session preferences, theme selection, and device-local Solo vs AI Bot auctions are stored locally in your browser&apos;s <code>localStorage</code> or mobile app storage, which you can clear at any time. See our <Link to="/cookie-policy" className="text-blue-400 hover:text-blue-300 transition-colors underline">Cookie Policy</Link> for exact storage keys and consent controls.
                 </p>
               </div>
             </section>
 
             <section id="third-party" className="scroll-mt-24">
-              <h2 className="text-xl font-semibold text-white mb-4">7. Push notifications &amp; hosting</h2>
+              <h2 className="text-xl font-semibold text-white mb-4">7. Third-party services &amp; external APIs</h2>
               <div className="space-y-4 text-[#E5E5E5] text-base leading-relaxed">
-                <p>IPL Auction operates on self-managed Node.js and PostgreSQL infrastructure, with optional notification delivery:</p>
-                <ul className="list-disc pl-5 space-y-2 text-gray-400">
+                <p>IPL Auction operates on self-managed Node.js and PostgreSQL infrastructure, with the following external integrations (optional items load only when configured):</p>
+                <ul className="list-disc pl-5 space-y-2 text-gray-300">
                   <li><strong>PostgreSQL &amp; Node.js Backend:</strong> Self-controlled REST API, WebSocket real-time hub, and relational database persistence.</li>
-                  <li><strong>Expo / APNs / FCM Push Relay:</strong> Optional delivery of live room start and outbid alerts when mobile push notifications are enabled.</li>
+                  <li><strong>Google Sign-In (<code>accounts.google.com</code>):</strong> Loaded on login views to verify Google ID tokens on the backend via <code>google-auth-library</code>.</li>
+                  <li><strong>Google Fonts (<code>fonts.googleapis.com</code>):</strong> Loads open-source interface fonts (<code>Inter</code>, <code>Geist Pixel</code>).</li>
+                  <li><strong>Wikimedia Commons (<code>commons.wikimedia.org</code>):</strong> Serves Creative Commons cricketer portraits (with local initials SVG fallback if unreachable).</li>
+                  <li><strong>GitHub API (<code>api.github.com</code>):</strong> Fetches public repository star count for the navbar link.</li>
+                  <li><strong>Giphy API (<code>api.giphy.com</code>, optional):</strong> Used for room chat GIF search only when <code>VITE_GIPHY_API_KEY</code> is configured.</li>
+                  <li><strong>Cloudflare Web Analytics &amp; Google AdSense (optional, consent-gated):</strong> Loaded only when operator env vars are configured <em>and</em> you select <strong>Accept</strong> in the Cookie &amp; Privacy banner.</li>
+                  <li><strong>Expo / APNs / FCM Push Relay (mobile, opt-in):</strong> Delivers live room start and outbid alerts when mobile push notifications are enabled.</li>
                 </ul>
               </div>
             </section>

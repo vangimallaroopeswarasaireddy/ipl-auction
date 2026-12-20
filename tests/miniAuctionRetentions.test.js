@@ -7,6 +7,7 @@ import {
   IPL_2027_RETENTIONS,
   IPL_2027_RELEASED_PLAYERS,
   calculateCustomTeamState,
+  buildRetentionLookup,
 } from '../src/data/retentions.js';
 import { generatePlayerOrder } from '../src/lib/auctionRules.js';
 import { localAuctionReducer } from '../src/lib/localAuctionEngine.js';
@@ -310,6 +311,14 @@ test('cloud multiplayer retentions: calculateCustomTeamState initializes non-hos
       assert.equal(rp.isRetained, true);
     });
   });
+});
+
+test('buildRetentionLookup: maps team retention records without TypeError and handles empty inputs', () => {
+  const map = buildRetentionLookup();
+  assert.ok(map instanceof Map);
+  assert.deepEqual(map.get('p_130'), { teamId: 'CSK', price: 18 });
+  assert.deepEqual(map.get('p_142'), { teamId: 'RCB', price: 21 });
+  assert.equal(buildRetentionLookup({}).size, 0);
 });
 
 

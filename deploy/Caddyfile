@@ -16,6 +16,7 @@ www.{$ROOT_DOMAIN:iplauctionlive.com}, admin.{$ROOT_DOMAIN:iplauctionlive.com} {
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
         -Server
     }
 
@@ -52,6 +53,7 @@ api.{$ROOT_DOMAIN:iplauctionlive.com} {
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
         -Server
     }
 

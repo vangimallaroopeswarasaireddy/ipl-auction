@@ -18,17 +18,43 @@ async function bootstrap() {
   await seedDatabase(db, { config, logger });
 
   const { app, wsHub, auctionService } = createServerApp({ db, config, logger });
+  await auctionService.reconcileOnStartup().catch((err) => {
+    logger.warn('Startup room/presence reconciliation warning', { error: err?.message });
+  });
   const server = http.createServer(app);
+  server.on('clientError', (err, socket) => {
+    if (err?.code === 'ECONNRESET' || !socket.writable) return;
+    socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+  });
   server.on('upgrade', (req, socket, head) => {
     wsHub.handleUpgrade(req, socket, head);
   });
 
-  const tickTimer = setInterval(() => {
-    auctionService.tickActiveAuctions().catch((err) => {
-      logger.error('Auction scheduler tick error', { error: err?.message });
-    });
-  }, 500);
-  if (tickTimer.unref) tickTimer.unref();
+  process.on('unhandledRejection', (err) => {
+    logger.warn('Unhandled promise rejection caught', { error: err?.message || String(err) });
+  });
+
+  let stopped = false;
+  let tickTimer = null;
+  const scheduleNextTick = (delayMs = 500) => {
+    if (stopped) return;
+    tickTimer = setTimeout(async () => {
+      if (stopped) return;
+      let nextDelay = 500;
+      try {
+        const tickInfo = await auctionService.tickActiveAuctions();
+        const wsStats = wsHub.getStats();
+        const hasActivity = Boolean(tickInfo?.activeCount > 0 || wsStats?.activeRoomsSubscribed > 0);
+        nextDelay = tickInfo?.activeCount > 0 ? 450 : hasActivity ? 1500 : 4000;
+      } catch (err) {
+        logger.error('Auction scheduler tick error', { error: err?.message });
+        nextDelay = 2000;
+      }
+      scheduleNextTick(nextDelay);
+    }, delayMs);
+    if (tickTimer.unref) tickTimer.unref();
+  };
+  scheduleNextTick(500);
 
   server.listen(config.port, config.host, () => {
     logger.info('IPL Auction Independent Backend listening', {
@@ -40,8 +66,9 @@ async function bootstrap() {
 
   const shutdown = async (signal) => {
     logger.info('Received shutdown signal, closing cleanly', { signal });
-    clearInterval(tickTimer);
-    wsHub.closeAll();
+    stopped = true;
+    if (tickTimer) clearTimeout(tickTimer);
+    await wsHub.closeAll({ isShutdown: true });
     server.close(async () => {
       await db.end();
       process.exit(0);

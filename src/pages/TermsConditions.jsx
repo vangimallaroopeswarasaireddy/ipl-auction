@@ -77,9 +77,9 @@ const TermsConditions = () => {
             <Home size={14} />
             <span>Home</span>
           </Link>
-          <ChevronRight size={14} className="text-gray-600" />
-          <span className="text-gray-500">Legal</span>
-          <ChevronRight size={14} className="text-gray-600" />
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
+          <span className="text-gray-400">Legal</span>
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
           <span className="text-white">Terms of Service</span>
         </div>
       </header>
@@ -102,7 +102,7 @@ const TermsConditions = () => {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 max-w-3xl w-full pb-16 sm:pb-20">
+        <main id="main-content" className="flex-1 max-w-3xl w-full pb-16 sm:pb-20">
           <details className="lg:hidden mb-6 border border-white/10 rounded-md p-4 bg-white/[0.01]">
             <summary className="cursor-pointer text-sm font-medium text-white">On this page</summary>
             <nav className="flex flex-col gap-2 mt-3 border-l border-white/10">
@@ -120,7 +120,10 @@ const TermsConditions = () => {
 
           <div className="mb-8 sm:mb-12 border-b border-white/10 pb-6 sm:pb-8">
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight mb-4">Terms of Service</h1>
-            <p className="text-sm text-gray-500 mb-6">Last updated: October 2, 2026</p>
+            <p className="text-sm text-gray-400 mb-4">Last updated: December 19, 2026</p>
+            <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3.5 py-2.5 mb-6 leading-relaxed">
+              Status: Working draft for an unofficial fan-made cricket auction simulator. Review governing law and final terms with qualified legal counsel before treating as binding legal advice.
+            </p>
             <p className="text-base text-[#E5E5E5] leading-relaxed">
               These Terms of Service govern your use of IPL Auction. By accessing or using the platform on Web, Android, or iOS, you agree to be bound by these terms.
             </p>

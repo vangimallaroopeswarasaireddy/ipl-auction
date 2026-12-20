@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Linking,
   ScrollView,
   StyleSheet,
   Switch,
@@ -26,7 +27,7 @@ import {
 } from '../services/directoryApi';
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
 
-export function ProfileSettingsScreen() {
+export function ProfileSettingsScreen({ navigation }: any) {
   const { colors, isDark, toggleTheme } = useAppTheme();
   const { isTablet } = useResponsive();
   const {
@@ -82,9 +83,14 @@ export function ProfileSettingsScreen() {
   }, [user?.uid, user?.displayName, loadInbox]);
 
   const handleSaveName = async () => {
-    await updateDisplayName(displayName);
-    setSavedMsg('Profile synchronized across Web, Android & iOS.');
-    setTimeout(() => setSavedMsg(null), 3000);
+    setSavedMsg(null);
+    try {
+      await updateDisplayName(displayName);
+      setSavedMsg('Profile synchronized across Web, Android & iOS.');
+      setTimeout(() => setSavedMsg(null), 3000);
+    } catch (e: any) {
+      setPasswordErr(e?.message || 'Could not update display name.');
+    }
   };
 
   const handleMarkRead = async (id: string) => {
@@ -136,9 +142,14 @@ export function ProfileSettingsScreen() {
 
   const handleDeleteAccount = async () => {
     setDeleteErr(null);
-    if (user?.isAnonymous) {
+    const needsPassword = !user?.isAnonymous && !user?.isGuest && user?.hasPassword !== false;
+    if (!needsPassword) {
       if (deleteInput.trim().toUpperCase() !== 'DELETE') {
-        setDeleteErr('Type DELETE to permanently remove this guest session.');
+        setDeleteErr(
+          user?.isAnonymous || user?.isGuest
+            ? 'Type DELETE to permanently remove this guest session.'
+            : 'Type DELETE to permanently delete your account.'
+        );
         return;
       }
     } else if (!deleteInput) {
@@ -149,7 +160,7 @@ export function ProfileSettingsScreen() {
     setDeleteBusy(true);
     try {
       await deleteAccount(
-        user?.isAnonymous ? { confirm: 'DELETE' } : { password: deleteInput }
+        needsPassword ? { password: deleteInput } : { confirm: 'DELETE' }
       );
     } catch (e: any) {
       setDeleteErr(e?.message || 'Unable to delete account right now.');
@@ -425,10 +436,14 @@ export function ProfileSettingsScreen() {
                   <TextInput
                     value={deleteInput}
                     onChangeText={setDeleteInput}
-                    secureTextEntry={!user.isAnonymous}
-                    autoCapitalize={user.isAnonymous ? 'characters' : 'none'}
+                    secureTextEntry={!user.isAnonymous && !user.isGuest && user.hasPassword !== false}
+                    autoCapitalize={
+                      user.isAnonymous || user.isGuest || user.hasPassword === false
+                        ? 'characters'
+                        : 'none'
+                    }
                     placeholder={
-                      user.isAnonymous
+                      user.isAnonymous || user.isGuest || user.hasPassword === false
                         ? 'Type DELETE to confirm'
                         : 'Enter your current password to confirm'
                     }
@@ -473,6 +488,23 @@ export function ProfileSettingsScreen() {
             </View>
           )}
 
+          {/* Role-gated Admin Console Link */}
+          {Array.isArray(user?.roles) &&
+            user.roles.some((r: string) => ['super_admin', 'admin', 'moderator', 'analyst', 'support'].includes(r)) && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Open Admin Console"
+                onPress={() => navigation?.navigate?.('Admin')}
+                style={[styles.card, { backgroundColor: colors.card, borderColor: colors.accent, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+              >
+                <View>
+                  <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>Admin Console</Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>Manage players, teams, rooms & AI bots</Text>
+                </View>
+                <Ionicons name="shield-checkmark" size={22} color={colors.accent} />
+              </TouchableOpacity>
+            )}
+
           {/* Developer Identity & Note */}
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.devBadge, { color: colors.accent }]}>
@@ -510,6 +542,37 @@ export function ProfileSettingsScreen() {
 
             <Text style={[styles.attribText, { color: colors.textMuted }]}>
               {ATTRIBUTION.notice}
+            </Text>
+          </View>
+
+          {/* Legal, Privacy & Credits Links */}
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.sectionKicker, { color: colors.textMuted }]}>
+              LEGAL, PRIVACY &amp; CREDITS
+            </Text>
+            <View style={styles.chipsWrap}>
+              {[
+                { label: 'Privacy Policy', url: 'https://www.iplauctionlive.com/privacy' },
+                { label: 'Terms of Service', url: 'https://www.iplauctionlive.com/terms' },
+                { label: 'Cookie Policy', url: 'https://www.iplauctionlive.com/cookie-policy' },
+                { label: 'Photo & Font Credits', url: 'https://www.iplauctionlive.com/credits' },
+                { label: 'Support', url: 'https://www.iplauctionlive.com/support' },
+              ].map((link) => (
+                <TouchableOpacity
+                  key={link.url}
+                  accessibilityRole="link"
+                  accessibilityLabel={`Open ${link.label}`}
+                  onPress={() => {
+                    Linking.openURL(link.url).catch(() => {});
+                  }}
+                  style={[styles.powerChip, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+                >
+                  <Text style={[styles.powerText, { color: colors.primary }]}>{link.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={[styles.cardSub, { color: colors.textMuted }]}>
+              Unofficial fan-made cricket auction simulator. Contact: {DEVELOPER.contactEmail}
             </Text>
           </View>
         </View>

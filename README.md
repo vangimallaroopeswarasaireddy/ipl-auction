@@ -65,14 +65,14 @@ flowchart TB
 ## Implemented Features
 
 1. **Five Auction Modes**
-   - **Mini Auction (IPL 2027):** ₹130.00 Cr cap with official IPL 2027 retained cores & released star pools
+   - **Mini Auction (IPL 2027):** ₹130.00 Cr cap with IPL 2027 retained cores & released star pools (unofficial fan simulation)
    - **Mega Auction:** ₹120.00 Cr purse, 15–25 squad limit, max 8 overseas players
    - **Classic XI:** ₹90.00 Cr purse, fast 11-player draft, max 4 overseas
    - **Mini Sprint:** ₹60.00 Cr purse, 5-player blitz, max 2 overseas
    - **All-Time Legends:** ₹100.00 Cr Hall-of-Fame legends draft
 2. **Real-Time Live Bidding & Consensus Pass:** Authenticated WebSocket rooms (`server/src/ws/socketServer.js`), atomic PostgreSQL row-locked bidding (`SELECT ... FOR UPDATE`), duplicate-bid `clientRequestId` protection, and server clock-drift synchronization across Web, Android, and iOS.
 3. **Offline Solo Mode vs Autonomous AI Bots:** Deterministic seeded local reducer (`localAuctionReducer`) backed by `localStorage` on Web and `AsyncStorage` on Android/iOS, syncing completed runs via `POST /api/auctions/solo/sync`.
-4. **Owned Authentication & RBAC:** Email/Password registration/login (`scrypt` password hashing + rotating refresh tokens) and temporary Guest sessions synced with PostgreSQL profiles and `user`/`moderator`/`admin` role permissions.
+4. **Owned Authentication & RBAC:** Google Sign-In (Web, backend-verified ID tokens), Email/Password registration/login (`scrypt` password hashing + rotating refresh tokens), and temporary Guest sessions synced with PostgreSQL profiles and `user`/`moderator`/`admin` role permissions.
 5. **Dual Theme Support:** Dark Midnight Stadium & Light Daylight themes across Web and Mobile.
 6. **Players Catalog & Teams Explorer:** Searchable/filterable PostgreSQL & shared player pool (`IPL_PLAYERS`), IPL 2027 retained squads, tactical scout squad rating (`POST /api/auctions/:id/ai-rating`), and squad poster export.
 7. **Push Notifications (Android & iOS):** Device token persistence in PostgreSQL `push_tokens` + live auction start & outbid notifications via Expo Push API.
@@ -162,8 +162,9 @@ For full documentation, see:
 - [docs/SECURITY.md](docs/SECURITY.md), [docs/BACKUP_AND_RECOVERY.md](docs/BACKUP_AND_RECOVERY.md), [docs/UI_TEST_REPORT.md](docs/UI_TEST_REPORT.md) & [docs/MOBILE_TEST_REPORT.md](docs/MOBILE_TEST_REPORT.md) — Security controls, backup drills & test reports
 
 Public Launch, Legal Drafts & Mobile Store Guides (Section 18):
+- Live Web Routes: `/privacy` (Privacy Policy), `/terms` (Terms of Service), `/cookie-policy` (Cookie Policy & Consent Preferences), `/credits` (Photo, Font & Audio Credits), `/support` (Contact & Support), `/profile#danger-zone` (Self-Service Account Deletion).
+- Legal Drafts (review before final binding publication): [docs/PRIVACY_POLICY_DRAFT.md](docs/PRIVACY_POLICY_DRAFT.md) | [docs/TERMS_AND_CONDITIONS_DRAFT.md](docs/TERMS_AND_CONDITIONS_DRAFT.md) | [docs/COOKIE_POLICY_DRAFT.md](docs/COOKIE_POLICY_DRAFT.md) | [docs/COMMUNITY_GUIDELINES.md](docs/COMMUNITY_GUIDELINES.md)
 - [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md) | [docs/FINAL_RELEASE_REPORT.md](docs/FINAL_RELEASE_REPORT.md) | [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)
-- [docs/PRIVACY_POLICY_DRAFT.md](docs/PRIVACY_POLICY_DRAFT.md) | [docs/TERMS_AND_CONDITIONS_DRAFT.md](docs/TERMS_AND_CONDITIONS_DRAFT.md) | [docs/COOKIE_POLICY_DRAFT.md](docs/COOKIE_POLICY_DRAFT.md) | [docs/COMMUNITY_GUIDELINES.md](docs/COMMUNITY_GUIDELINES.md)
 - [docs/GOOGLE_PLAY_SUBMISSION.md](docs/GOOGLE_PLAY_SUBMISSION.md) | [docs/APP_STORE_SUBMISSION.md](docs/APP_STORE_SUBMISSION.md) | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) | [docs/SUPPORT_AND_INCIDENT_RESPONSE.md](docs/SUPPORT_AND_INCIDENT_RESPONSE.md)
 
 Post-Launch Maintenance, Monitoring & Roadmaps (Section 19):

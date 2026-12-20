@@ -584,3 +584,21 @@ test('two-tab lock: updateLocalSoloState refuses writes without lease and taken-
   assert.equal(savedLot?.highBidderId, 'usr_tab_a');
   assert.equal(savedLot?.currentBid, expectedBid);
 });
+
+test('regression BUG-SOLO-01: createSoloStateManager exposes updateState (not dispatch) and AuctionContext calls updateState', async () => {
+  const fs = await import('node:fs');
+  const mgr = createSoloStateManager({
+    initialState: null,
+    isLockHeldRef: { current: false },
+  });
+  assert.equal(typeof mgr.updateState, 'function');
+  assert.equal(typeof mgr.getState, 'function');
+  assert.equal(mgr.dispatch, undefined);
+
+  const auctionContextSrc = fs.readFileSync(
+    new URL('../src/contexts/AuctionContext.jsx', import.meta.url),
+    'utf8'
+  );
+  assert.equal(auctionContextSrc.includes('mgr.dispatch('), false, 'AuctionContext must not call non-existent mgr.dispatch');
+  assert.equal(auctionContextSrc.includes('mgr.updateState(action)'), true, 'AuctionContext must call mgr.updateState(action)');
+});

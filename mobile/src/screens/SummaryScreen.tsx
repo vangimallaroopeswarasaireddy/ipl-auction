@@ -31,6 +31,7 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
   const [fallbackTeams, setFallbackTeams] = useState<any[]>([]);
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
   const [loadingFallback, setLoadingFallback] = useState(false);
+  const [activeTab, setActiveTab] = useState<'squads' | 'top' | 'unsold'>('squads');
 
   useEffect(() => {
     if (roomId) {
@@ -63,6 +64,50 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
     IPL_PLAYERS.forEach((p) => map.set(p.id, p));
     return map;
   }, []);
+
+  const topBuys = useMemo(() => {
+    const rows: any[] = [];
+    for (const t of effectiveTeams) {
+      for (const entry of t.squad || []) {
+        const id = typeof entry === 'string' ? entry : entry?.id || entry?.playerId;
+        const info = playerMap.get(id) || {};
+        const bid = typeof entry === 'object' ? Number(entry?.bid ?? 0) : 0;
+        if (!id) continue;
+        rows.push({
+          id: `${t.teamId}_${id}`,
+          playerName: entry?.name || info.name || id,
+          role: entry?.role || info.role || 'Player',
+          teamId: t.teamId || t.team_id,
+          managerName: t.teamName || '',
+          bid,
+        });
+      }
+    }
+    return rows.sort((a, b) => b.bid - a.bid).slice(0, 10);
+  }, [effectiveTeams, playerMap]);
+
+  const unsoldPlayers = useMemo(() => {
+    return (room?.results || [])
+      .filter((r: any) => String(r.status || '').toLowerCase() === 'unsold')
+      .map((r: any) => {
+        const info = playerMap.get(r.player_id) || {};
+        return {
+          id: r.id || r.player_id,
+          name: info.name || r.player_id,
+          role: info.role || 'Player',
+          basePrice: info.basePrice ?? null,
+        };
+      });
+  }, [room?.results, playerMap]);
+
+  const totalSoldCount = useMemo(
+    () => effectiveTeams.reduce((sum, t) => sum + ((t.squad || []).length), 0),
+    [effectiveTeams]
+  );
+  const totalSpentAll = useMemo(
+    () => effectiveTeams.reduce((sum, t) => sum + Number(t.spent || 0), 0),
+    [effectiveTeams]
+  );
 
   const rankedTeams = useMemo(() => {
     return effectiveTeams
@@ -111,10 +156,114 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll}>
+          {/* Summary Stats Bar */}
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <View>
+                <Text style={[styles.scoreKicker, { color: colors.textMuted }]}>SOLD PLAYERS</Text>
+                <Text style={[styles.scoreNum, { color: colors.text }]}>{totalSoldCount}</Text>
+              </View>
+              <View>
+                <Text style={[styles.scoreKicker, { color: colors.textMuted }]}>TOTAL SPENT</Text>
+                <Text style={[styles.scoreNum, { color: colors.accent }]}>₹{formatCrores(totalSpentAll)} Cr</Text>
+              </View>
+              <View>
+                <Text style={[styles.scoreKicker, { color: colors.textMuted }]}>TOP BUY</Text>
+                <Text style={[styles.scoreNum, { color: colors.text }]}>
+                  {topBuys[0] ? `₹${formatCrores(topBuys[0].bid)} Cr` : '—'}
+                </Text>
+              </View>
+              <View>
+                <Text style={[styles.scoreKicker, { color: colors.textMuted }]}>UNSOLD</Text>
+                <Text style={[styles.scoreNum, { color: colors.danger }]}>{unsoldPlayers.length}</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Tab Switcher */}
+          <View style={{ flexDirection: 'row', gap: 6, backgroundColor: colors.card, padding: 4, borderRadius: 14, borderWidth: 1, borderColor: colors.border }}>
+            {(
+              [
+                { id: 'squads', label: `Squads (${rankedTeams.length})` },
+                { id: 'top', label: 'Top Buys' },
+                { id: 'unsold', label: `Unsold (${unsoldPlayers.length})` },
+              ] as const
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  onPress={() => setActiveTab(tab.id)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 9,
+                    borderRadius: 10,
+                    alignItems: 'center',
+                    backgroundColor: active ? colors.primary : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFF' : colors.textMuted }}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {activeTab === 'top' ? (
+            <View style={{ gap: 8 }}>
+              {topBuys.length === 0 ? (
+                <Text style={[styles.emptyRoster, { color: colors.textMuted }]}>No sold players recorded yet.</Text>
+              ) : (
+                topBuys.map((p, i) => (
+                  <View
+                    key={p.id}
+                    style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.card, borderColor: colors.border }]}
+                  >
+                    <View style={styles.teamLeft}>
+                      <Text style={{ fontSize: 14, fontWeight: '900', color: colors.textMuted }}>#{i + 1}</Text>
+                      <TeamCrestBadge teamId={p.teamId || 'MI'} size="sm" />
+                      <View style={styles.flex}>
+                        <Text style={[styles.teamTitle, { color: colors.text }]}>{p.playerName}</Text>
+                        <Text style={[styles.teamMeta, { color: colors.textMuted }]}>
+                          {p.role} • {p.teamId}{p.managerName ? ` (${p.managerName})` : ''}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[styles.playerPrice, { color: colors.accent }]}>
+                      ₹{formatCrores(p.bid)} Cr
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+          ) : activeTab === 'unsold' ? (
+            <View style={{ gap: 8 }}>
+              {unsoldPlayers.length === 0 ? (
+                <Text style={[styles.emptyRoster, { color: colors.textMuted }]}>No unsold players recorded.</Text>
+              ) : (
+                unsoldPlayers.map((p: any) => (
+                  <View
+                    key={p.id}
+                    style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.card, borderColor: colors.border }]}
+                  >
+                    <View>
+                      <Text style={[styles.teamTitle, { color: colors.text }]}>{p.name}</Text>
+                      <Text style={[styles.teamMeta, { color: colors.textMuted }]}>{p.role}</Text>
+                    </View>
+                    <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '900' }}>
+                      UNSOLD
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+          ) : (
           <View style={[styles.grid, isTablet && styles.gridTablet]}>
             {rankedTeams.map((team, rankIdx) => {
               const idKey = team.userId || team.teamId || String(rankIdx);
               const open = expandedTeamId === idKey || rankIdx === 0;
+              const botMeta = (room?.players || []).find((p) => p.team === team.teamId && p.isBot);
               return (
                 <View
                   key={idKey}
@@ -132,12 +281,17 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
                       <TeamCrestBadge teamId={team.teamId || 'MI'} size="md" />
                       <View style={styles.flex}>
                         <Text style={[styles.teamTitle, { color: colors.text }]}>
-                          #{rankIdx + 1} • {team.teamId} ({team.teamName || 'Manager'})
+                          #{rankIdx + 1} • {team.teamId} ({team.teamName || botMeta?.name || 'Manager'})
                         </Text>
                         <Text style={[styles.teamMeta, { color: colors.textMuted }]}>
                           {team.enrichedSquad.length} players • {countOverseas(team.enrichedSquad)} OS • Spent ₹
-                          {formatCrores(team.spent || 0)} Cr
+                          {formatCrores(team.spent || 0)} Cr • Left ₹{formatCrores(team.budgetRemaining ?? 0)} Cr
                         </Text>
+                        {botMeta?.personalityLabel && (
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: colors.accent, marginTop: 1 }}>
+                            {botMeta.personalityLabel}
+                          </Text>
+                        )}
                       </View>
                     </View>
                     <View style={styles.scoreCol}>
@@ -172,6 +326,7 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
               );
             })}
           </View>
+          )}
         </ScrollView>
       )}
     </SafeAreaView>

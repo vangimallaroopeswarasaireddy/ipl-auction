@@ -20,7 +20,12 @@ const createPlayerSchema = z.object({
   role: z.enum(['Batsman', 'Bowler', 'All-Rounder', 'Wicket-Keeper']),
   basePriceCr: z.number().min(0.1).max(25),
   pool: z.string().trim().max(60).optional().default('General'),
-  imageUrl: z.string().url().nullable().optional(),
+  imageUrl: z
+    .string()
+    .url()
+    .refine((u) => /^https?:\/\//i.test(u), 'Image URL must use http or https')
+    .nullable()
+    .optional(),
   overallRating: z.number().min(40).max(100).optional().default(78),
   retainedTeamId: z.string().max(10).nullable().optional(),
   retainedPriceCr: z.number().min(0).max(30).nullable().optional(),
@@ -33,6 +38,7 @@ export function createCatalogRoutes({ db, auth }) {
 
   router.get('/catalog', asyncHandler(async (_req, res) => {
     const teamsRes = await db.query('SELECT * FROM teams ORDER BY id ASC');
+    res.setHeader('Cache-Control', 'public, max-age=300');
     res.json({
       appName: APP_NAME,
       version: APP_VERSION,
@@ -45,6 +51,7 @@ export function createCatalogRoutes({ db, auth }) {
 
   router.get('/teams', asyncHandler(async (_req, res) => {
     const result = await db.query('SELECT * FROM teams ORDER BY id ASC');
+    res.setHeader('Cache-Control', 'public, max-age=300');
     res.json({ data: result.rows });
   }));
 
@@ -129,6 +136,7 @@ export function createCatalogRoutes({ db, auth }) {
       params
     );
 
+    res.setHeader('Cache-Control', 'public, max-age=120');
     res.json({ data: rows.rows });
   }));
 

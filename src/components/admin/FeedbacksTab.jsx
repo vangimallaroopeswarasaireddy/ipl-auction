@@ -149,7 +149,16 @@ const FeedbacksTab = ({
                 <div key={fb.id} className="transition-colors hover:bg-white/[0.015]">
                   {/* List Row (Clean & Minimal) */}
                   <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
                     onClick={toggleExpand}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleExpand();
+                      }
+                    }}
                     className="p-3.5 sm:p-4 flex items-center justify-between gap-3 cursor-pointer select-none group"
                   >
                     {/* Left: Avatar + User Info + Preview */}
@@ -203,7 +212,7 @@ const FeedbacksTab = ({
                         <span>{currentRating}</span>
                       </div>
 
-                      <span className="text-[10px] text-gray-500 font-medium hidden sm:inline">
+                      <span className="text-[10px] text-gray-400 font-medium hidden sm:inline">
                         {formatDate(fb.createdAt)}
                       </span>
 
@@ -227,7 +236,7 @@ const FeedbacksTab = ({
                           <div className="flex items-center gap-3 text-[11px] text-gray-400 flex-wrap pt-1.5">
                             {fb.email && fb.email !== 'Not provided' && (
                               <span className="flex items-center gap-1.5">
-                                <span className="text-gray-500">Email:</span>
+                                <span className="text-gray-400">Email:</span>
                                 <span className="text-gray-200 font-mono text-[10.5px]">{fb.email}</span>
                               </span>
                             )}

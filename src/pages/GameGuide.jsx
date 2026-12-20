@@ -148,11 +148,11 @@ const GameGuide = () => {
     {
       id: 'mini',
       title: 'IPL 2027 Mini Auction',
-      subtitle: 'Official Retentions & Releases',
-      budget: '₹130.0 Cr Cap (Real Starting Purses)',
+      subtitle: '2027 Retentions & Releases',
+      budget: '₹130.0 Cr Cap (Starting Purses)',
       squad: '18–25 players',
       overseas: '8 maximum',
-      description: 'Realistic mini auction simulation based on official IPL 2027 retentions and releases. Teams start with retained cores and authentic available purses, bidding on released and unassigned players to complete their squads.',
+      description: 'Mini auction simulation modeled on IPL 2027 retentions and releases. Teams start with retained cores and available purses, bidding on released and unassigned players to complete their squads.',
     },
     {
       id: 'sprint11',
@@ -293,12 +293,12 @@ const GameGuide = () => {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 max-w-3xl w-full pb-20">
+        <main id="main-content" className="flex-1 max-w-3xl w-full pb-20">
           <div className="mb-8 sm:mb-12 border-b border-white/10 pb-6 sm:pb-8">
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight mb-4">
               Rulebook & Gameplay Guide
             </h1>
-            <p className="text-sm text-gray-500 mb-6">Last updated: December 2026 • Official Regulations</p>
+            <p className="text-sm text-gray-400 mb-6">Last updated: December 2026 • Simulation Rules</p>
             <p className="text-base text-[#E5E5E5] leading-relaxed">
               Master the mechanics, purse discipline, atomic bidding increments, franchise strategy archetypes, and autonomous AI engine that power the IPL Auction simulator.
             </p>

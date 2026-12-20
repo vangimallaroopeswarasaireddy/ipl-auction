@@ -49,7 +49,7 @@ const LIGHT_PALETTE: ThemePalette = {
   border: 'rgba(15,23,42,0.12)',
   text: '#0F172A',
   textMuted: '#475569',
-  accent: '#D97706',
+  accent: '#92400E',
   accentText: '#FFFFFF',
   primary: '#1D4ED8',
   primaryText: '#FFFFFF',

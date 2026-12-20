@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Star, Activity } from 'lucide-react';
 import { getPlayerAvatar } from '../../lib/auctionDisplay';
@@ -9,6 +9,15 @@ const PlayerDetailModal = ({
   getRoleBadgeStyle,
   getRatingBadgeStyle,
 }) => {
+  useEffect(() => {
+    if (!player) return undefined;
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [player, onClose]);
+
   return (
     <AnimatePresence>
       {player && (
@@ -22,6 +31,9 @@ const PlayerDetailModal = ({
           />
 
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${player.name} details`}
             initial={{ opacity: 0, scale: 0.98, y: 15 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 15 }}
@@ -39,7 +51,9 @@ const PlayerDetailModal = ({
                 </span>
               </div>
               <button
+                type="button"
                 onClick={onClose}
+                aria-label="Close player details"
                 className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />

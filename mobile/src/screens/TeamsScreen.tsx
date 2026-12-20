@@ -3,6 +3,7 @@ import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  IPL_PLAYERS,
   TEAMS,
   TEAM_THEME,
   TEAM_SLOGANS,
@@ -10,6 +11,11 @@ import {
   calculateCustomTeamState,
   formatCrores,
 } from '../../../shared/index.js';
+
+const PLAYER_BY_ID = new Map<string, any>((IPL_PLAYERS || []).map((pl: any) => [pl.id, pl]));
+const PLAYER_BY_NAME = new Map<string, any>(
+  (IPL_PLAYERS || []).map((pl: any) => [String(pl.name || '').toLowerCase(), pl])
+);
 import { TeamCrestBadge } from '../components/TeamCrestBadge';
 import { fetchTeamDetails } from '../services/directoryApi';
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
@@ -49,6 +55,13 @@ export function TeamsScreen() {
           {TEAMS.map((team) => {
             const theme = TEAM_THEME[team.id] || { fullName: team.name, primary: '#1D4ED8' };
             const mini = calculateCustomTeamState(team.id);
+            const sloganEntry = TEAM_SLOGANS[team.id];
+            const sloganText =
+              typeof sloganEntry === 'string'
+                ? sloganEntry
+                : sloganEntry?.slogan
+                ? `${sloganEntry.slogan}${sloganEntry.hashtag ? ` • ${sloganEntry.hashtag}` : ''}`
+                : team.botName;
             return (
               <TouchableOpacity
                 key={team.id}
@@ -64,7 +77,7 @@ export function TeamsScreen() {
                   <View style={styles.flex}>
                     <Text style={[styles.teamName, { color: colors.text }]}>{theme.fullName}</Text>
                     <Text style={[styles.slogan, { color: colors.textMuted }]} numberOfLines={1}>
-                      {TEAM_SLOGANS[team.id] || team.botName}
+                      {sloganText}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
@@ -145,7 +158,15 @@ export function TeamsScreen() {
                       </View>
                     </View>
                   )}
-                  {inspectState.retainedSquad.map((p: any, idx: number) => (
+                  {inspectState.retainedSquad.map((p: any, idx: number) => {
+                    const meta =
+                      PLAYER_BY_ID.get(p.id) ||
+                      PLAYER_BY_NAME.get(String(p.name || '').toLowerCase());
+                    const country =
+                      p.country ||
+                      meta?.country ||
+                      (meta?.type === 'Overseas' || p.type === 'Overseas' ? 'OS' : 'IND');
+                    return (
                     <View
                       key={p.id || idx}
                       style={[styles.retRow, { borderColor: colors.border }]}
@@ -153,14 +174,15 @@ export function TeamsScreen() {
                       <View>
                         <Text style={[styles.retName, { color: colors.text }]}>{p.name}</Text>
                         <Text style={[styles.retMeta, { color: colors.textMuted }]}>
-                          {p.role || p.type || 'Player'} • {p.country || 'IND'}
+                          {p.role || meta?.role || p.type || 'Player'} • {country}
                         </Text>
                       </View>
                       <Text style={[styles.retPrice, { color: colors.accent }]}>
                         ₹{formatCrores(p.bid || p.price || 0)} Cr
                       </Text>
                     </View>
-                  ))}
+                    );
+                  })}
                 </ScrollView>
               </>
             )}

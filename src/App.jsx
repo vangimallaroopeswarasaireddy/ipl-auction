@@ -9,6 +9,7 @@ import ScrollToTop from './components/ScrollToTop'
 import PageLoader from './components/PageLoader'
 import LandingPage from './pages/LandingPage'
 import './index.css'
+import './styles/glisseWebTheme.css'
 
 // ── Lazy-loaded routes (split out of the initial bundle) ──────────────────────
 const AuctionRoom     = lazy(() => import('./pages/AuctionRoom'))
@@ -17,6 +18,7 @@ const Lobby           = lazy(() => import('./pages/Lobby'))
 const GameGuide       = lazy(() => import('./pages/GameGuide'))
 const AboutUs         = lazy(() => import('./pages/AboutUs'))
 const PrivacyPolicy   = lazy(() => import('./pages/PrivacyPolicy'))
+const CookiePolicy    = lazy(() => import('./pages/CookiePolicy'))
 const TermsConditions = lazy(() => import('./pages/TermsConditions'))
 const PhotoCredits    = lazy(() => import('./pages/PhotoCredits'))
 const PlayersDirectory = lazy(() => import('./pages/PlayersDirectory'))
@@ -47,6 +49,12 @@ function App() {
             <AuthProvider>
               <AuctionProvider>
                 <div className="min-h-screen bg-ipl-dark text-white app-shell-theme">
+                <a
+                  href="#main-content"
+                  className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[2000] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-white focus:text-black focus:text-xs focus:font-black focus:uppercase focus:tracking-wider focus:shadow-xl"
+                >
+                  Skip to main content
+                </a>
                 {/* Modals are not needed on first paint — lazy load them */}
                 <Suspense fallback={null}>
                   <ConnectionAlertModal />
@@ -72,6 +80,15 @@ function App() {
                   <Route path="/admin" element={
                     <Suspense fallback={<PageFallback />}><AdminPanel /></Suspense>
                   } />
+                  <Route path="/admin/players/add" element={
+                    <Suspense fallback={<PageFallback />}><AdminPanel /></Suspense>
+                  } />
+                  <Route path="/admin/players/:playerId" element={
+                    <Suspense fallback={<PageFallback />}><AdminPanel /></Suspense>
+                  } />
+                  <Route path="/admin/auctions/:auctionId" element={
+                    <Suspense fallback={<PageFallback />}><AdminPanel /></Suspense>
+                  } />
                   <Route path="/admin/:tab" element={
                     <Suspense fallback={<PageFallback />}><AdminPanel /></Suspense>
                   } />
@@ -89,6 +106,9 @@ function App() {
                   } />
                   <Route path="/privacy" element={
                     <Suspense fallback={<PageFallback />}><PrivacyPolicy /></Suspense>
+                  } />
+                  <Route path="/cookie-policy" element={
+                    <Suspense fallback={<PageFallback />}><CookiePolicy /></Suspense>
                   } />
                   <Route path="/terms" element={
                     <Suspense fallback={<PageFallback />}><TermsConditions /></Suspense>

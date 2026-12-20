@@ -277,3 +277,163 @@ export const computeSquadDepartmentBalance = (playersWithInfo = [], isDisqualifi
 
 export const computeBalancedSquadRating = computeSquadDepartmentBalance;
 
+const ROOM_STATUS_RANK = {
+  waiting: 0,
+  active: 1,
+  paused: 1,
+  completed: 2,
+  expired: 2,
+  offline: 2,
+  cancelled: 2,
+};
+
+const LOT_PHASE_RANK = {
+  waiting: 0,
+  bidding: 1,
+  paused: 1,
+  sold: 2,
+  unsold: 2,
+  completed: 3,
+};
+
+/**
+ * Extract a monotonic ordering cursor from a backend auction snapshot.
+ * Used across web and mobile to ensure stale HTTP or out-of-order WS frames
+ * never overwrite newer committed auction state.
+ */
+export const extractSnapshotCursor = (snap) => {
+  const auc = snap?.auction;
+  if (!auc?.id) return null;
+  const live = auc.live_state || auc.currentAuction || auc.currentLot || null;
+  const roomStatus = String(auc.status || 'waiting').toLowerCase();
+  const lotStatus = String(live?.status || (roomStatus === 'waiting' ? 'waiting' : 'bidding')).toLowerCase();
+
+  return {
+    roomId: auc.id,
+    roomStatus,
+    roomRank: ROOM_STATUS_RANK[roomStatus] ?? 0,
+    lotSeq: Number(live?.lotSeq || 0),
+    stateSeq: Number(snap?.stateSeq ?? live?.stateSeq ?? 0),
+    bidSeq: Number(live?.bidSeq || 0),
+    lotStatus,
+    lotPhaseRank: LOT_PHASE_RANK[lotStatus] ?? 0,
+    currentBid: Number(live?.currentBid || 0),
+    serverTime: Number(snap?.serverTime || 0),
+  };
+};
+
+/**
+ * Determine whether an incoming backend snapshot is at least as fresh as the
+ * currently applied cursor for the same auction room.
+ */
+export const shouldAcceptAuctionSnapshot = (incomingSnap, prevCursor) => {
+  const next = extractSnapshotCursor(incomingSnap);
+  if (!next) {
+    return { accept: false, nextCursor: prevCursor || null, reason: 'missing_auction' };
+  }
+  if (!prevCursor || prevCursor.roomId !== next.roomId) {
+    return { accept: true, nextCursor: next, reason: 'new_room' };
+  }
+  if (prevCursor.roomRank === 2 && next.roomRank < 2) {
+    return { accept: false, nextCursor: prevCursor, reason: 'terminal_room_regressed' };
+  }
+  if (next.roomRank > prevCursor.roomRank) {
+    return { accept: true, nextCursor: next, reason: 'room_progressed' };
+  }
+  if (next.roomRank < prevCursor.roomRank) {
+    return { accept: false, nextCursor: prevCursor, reason: 'room_rank_regressed' };
+  }
+
+  if (prevCursor.lotSeq > 0 || next.lotSeq > 0) {
+    if (next.lotSeq < prevCursor.lotSeq) {
+      return { accept: false, nextCursor: prevCursor, reason: 'stale_lot' };
+    }
+    if (next.lotSeq > prevCursor.lotSeq) {
+      return { accept: true, nextCursor: next, reason: 'next_lot' };
+    }
+
+    if (next.stateSeq > 0 && prevCursor.stateSeq > 0) {
+      if (next.stateSeq < prevCursor.stateSeq) {
+        return { accept: false, nextCursor: prevCursor, reason: 'stale_state_seq' };
+      }
+      if (next.stateSeq > prevCursor.stateSeq) {
+        return { accept: true, nextCursor: next, reason: 'next_state_seq' };
+      }
+    }
+
+    if (next.lotPhaseRank < prevCursor.lotPhaseRank) {
+      return { accept: false, nextCursor: prevCursor, reason: 'stale_lot_phase' };
+    }
+    if (next.lotPhaseRank > prevCursor.lotPhaseRank) {
+      return { accept: true, nextCursor: next, reason: 'next_lot_phase' };
+    }
+
+    if (next.bidSeq < prevCursor.bidSeq) {
+      return { accept: false, nextCursor: prevCursor, reason: 'stale_bid_seq' };
+    }
+    if (next.bidSeq > prevCursor.bidSeq) {
+      return { accept: true, nextCursor: next, reason: 'next_bid_seq' };
+    }
+
+    if (next.currentBid < prevCursor.currentBid) {
+      return { accept: false, nextCursor: prevCursor, reason: 'lower_bid' };
+    }
+    if (next.currentBid > prevCursor.currentBid) {
+      return { accept: true, nextCursor: next, reason: 'higher_bid' };
+    }
+  }
+
+  if (next.serverTime > 0 && prevCursor.serverTime > 0 && next.serverTime < prevCursor.serverTime) {
+    return { accept: false, nextCursor: prevCursor, reason: 'stale_timestamp' };
+  }
+
+  return {
+    accept: true,
+    nextCursor: {
+      ...next,
+      serverTime: Math.max(next.serverTime, prevCursor.serverTime || 0),
+    },
+    reason: 'fresh_or_presence_sync',
+  };
+};
+
+/**
+ * Normalize backend/network bid failures into clear user-facing feedback.
+ */
+export const formatBidErrorMessage = (err) => {
+  const code = String(err?.code || '').toUpperCase();
+  const msg = String(err?.message || '');
+
+  if (code === 'SELF_OUTBID') return 'You already hold the highest bid.';
+  if (code === 'OUTBID_BY_HIGHER_BID') return 'Another team has already placed a higher bid.';
+  if (code === 'INSUFFICIENT_PURSE') return 'Insufficient remaining purse.';
+  if (code === 'SQUAD_FULL') return 'Squad limit reached.';
+  if (code === 'OVERSEAS_LIMIT') return 'Overseas player limit reached.';
+  if (code === 'AUCTION_PAUSED') return 'Auction is paused.';
+  if (code === 'AUCTION_ENDED' || code === 'ROOM_EXPIRED' || code === 'ROOM_CANCELLED') {
+    return 'Auction has ended.';
+  }
+  if (code === 'NO_FRANCHISE' || code === 'BANNED' || code === 'FORBIDDEN' || code === 'UNAUTHORIZED' || err?.status === 401 || err?.status === 403) {
+    return 'You are not authorized to bid.';
+  }
+  if (code === 'REQUEST_TIMEOUT' || err?.isTimeout || err?.status === 408) {
+    return 'Bid request timed out.';
+  }
+  if (code === 'NETWORK_ERROR' || err?.status === 0 || err?.isNetwork) {
+    return 'Connection lost. Reconnecting...';
+  }
+  if (code === 'CONSTRAINT_VIOLATION' || msg) {
+    const lower = msg.toLowerCase();
+    if (lower.includes('timed out') || lower.includes('timeout')) return 'Bid request timed out.';
+    if (lower.includes('insufficient purse')) return 'Insufficient remaining purse.';
+    if (lower.includes('squad is full') || lower.includes('squad limit')) return 'Squad limit reached.';
+    if (lower.includes('overseas')) return 'Overseas player limit reached.';
+    if (lower.includes('higher bid') || lower.includes('already placed')) {
+      return 'Another team has already placed a higher bid.';
+    }
+    if (lower.includes('paused')) return 'Auction is paused.';
+    if (lower.includes('ended') || lower.includes('expired')) return 'Auction has ended.';
+  }
+  return msg || 'Unable to place bid. Please try again.';
+};
+

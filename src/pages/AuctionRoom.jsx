@@ -28,16 +28,18 @@ import {
    Eye,
    FastForward,
    SkipForward,
-   Loader2
+   Loader2,
+   HelpCircle
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-import { TEAMS } from '../data/teams';
+import { TEAMS, TEAM_THEME } from '../data/teams';
 import TextChat from '../components/TextChat';
 import PageLoader from '../components/PageLoader';
 import PageBackground from '../components/PageBackground';
 import ConfirmDialog from '../components/ConfirmDialog';
 import AuctionCountdown from '../components/AuctionCountdown';
+import HowAuctionWorksModal from '../components/HowAuctionWorksModal';
 import { AuctionRoomAd, AuctionTeamsInFeedAd, AuctionSidebarActivityAd, DEFAULT_AUCTION_ROOM_SLOT } from '../components/AdSlot';
 import useRoomServer from '../hooks/useRoomServer';
 import { SERVER_LOCAL, withServerParam } from '../lib/auctionServers';
@@ -47,6 +49,7 @@ import { getNextBidAmount, generatePlayerOrder } from '../lib/auctionRules';
 import {
    computeTeamSpent,
    countOverseas,
+   formatBidErrorMessage,
    formatCrores,
    getPlayerAvatar,
    isOverseasPlayer,
@@ -75,6 +78,7 @@ const AuctionRoom = () => {
       joinAuction,
       joinRoomDb,
       endPlayerAuction,
+      settleCurrentLot,
       pauseAuction,
       resumeAuction,
       endAuction,
@@ -84,15 +88,22 @@ const AuctionRoom = () => {
       votePassLot,
       fastForwardAuctionSolo,
       getSyncedTime,
+      socketStatus,
+      roomError,
+      claimHost,
       soloLockStatus,
       takeOverSoloAuction
    } = useAuction();
-   const { user } = useAuth();
+   const { user, loading: authLoading } = useAuth();
    const [error, setError] = useState('');
+   const [bidSuccess, setBidSuccess] = useState('');
+   const [showHowItWorks, setShowHowItWorks] = useState(false);
    const [copied, setCopied] = useState(false);
+   const [claimBusy, setClaimBusy] = useState(false);
+   const [recoveryNowMs, setRecoveryNowMs] = useState(() => Date.now());
    const [showPlayersOverlay, setShowPlayersOverlay] = useState(false);
    const [activeOverlayTab, setActiveOverlayTab] = useState('upcoming');
-   const [searchQuery] = useState('');
+   const [searchQuery, setSearchQuery] = useState('');
    const [selectedTeamId, setSelectedTeamId] = useState(null);
    const [mobileTab, setMobileTab] = useState('arena'); // arena, squad, activity, chat
    const [showSettings, setShowSettings] = useState(false);
@@ -104,6 +115,29 @@ const AuctionRoom = () => {
    const fallbackAudioRef = useRef(null);
    const redirectedToLobbyRef = useRef(false);
    const roomShellCleanupRef = useRef(null);
+   const errorTimerRef = useRef(null);
+   const successTimerRef = useRef(null);
+
+   const showErrorFeedback = useCallback((msg) => {
+      if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+      setBidSuccess('');
+      setError(msg || 'Bid failed');
+      errorTimerRef.current = setTimeout(() => setError(''), 3500);
+   }, []);
+
+   const showSuccessFeedback = useCallback((msg) => {
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+      setError('');
+      setBidSuccess(msg);
+      successTimerRef.current = setTimeout(() => setBidSuccess(''), 2500);
+   }, []);
+
+   useEffect(() => {
+      return () => {
+         if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+         if (successTimerRef.current) clearTimeout(successTimerRef.current);
+      };
+   }, []);
 
    // On laptops 100dvh can stay stale after a refresh or a DevTools emulation
    // switch, which makes the panels taller than their content and leaves nothing
@@ -129,37 +163,43 @@ const AuctionRoom = () => {
       };
    }, []);
    const [newTimerValue, setNewTimerValue] = useState(currentAuction?.settings?.bidTimer || 10);
-   const [optimisticState, setOptimisticState] = useState(null);
    const [joiningTeam, setJoiningTeam] = useState(null);
    const [banError, setBanError] = useState(null);
    const [isBiddingInFlight, setIsBiddingInFlight] = useState(false);
+   const [isPauseBusy, setIsPauseBusy] = useState(false);
    const [spectateMode, setSpectateMode] = useState(() => {
       const params = new URLSearchParams(window.location.search);
       return params.get('spectate') === 'true';
    });
 
-   // Clear optimistic state when DB catches up, player changes, or lot finalizes
-   useEffect(() => {
-      if (!optimisticState) return;
-      const dbLive = currentAuction?.currentAuction;
-      if (!dbLive) return;
+   // Authoritative backend/synchronized auction state (no unconfirmed local bid spoofing)
+   const displayAuctionState = currentAuction?.currentAuction || currentAuction?.currentLot;
 
-      const shouldClear =
-         dbLive.playerId !== optimisticState.playerId ||
-         dbLive.currentBid >= optimisticState.currentBid ||
-         dbLive.status !== 'bidding' ||
-         dbLive.highBidderId === user?.uid;
+   const hasValidBid = Boolean(
+      displayAuctionState?.highBidderId &&
+      displayAuctionState?.highBidderTeamId &&
+      toFiniteNumber(displayAuctionState?.currentBid, 0) > 0
+   );
+   const isLeadingBidder = Boolean(
+      hasValidBid && user?.uid && displayAuctionState?.highBidderId === user.uid
+   );
 
-      if (shouldClear) {
-         setOptimisticState(null);
-      }
-   }, [
-      currentAuction?.currentAuction,
-      optimisticState,
-      user?.uid
-   ]);
-
-   const displayAuctionState = optimisticState || currentAuction?.currentAuction || currentAuction?.currentLot;
+   const currentPlayerBids = useMemo(() => {
+      const list = Array.isArray(currentAuction?.recentBids) ? currentAuction.recentBids : [];
+      const pid = displayAuctionState?.playerId;
+      if (!pid) return [];
+      const curIdx = displayAuctionState?.currentPlayerIndex;
+      return list
+         .filter((b) => {
+            const bidPid = b.playerId || b.player_id;
+            if (bidPid !== pid) return false;
+            if (curIdx != null && (b.lotIndex != null || b.lot_index != null)) {
+               return Number(b.lotIndex ?? b.lot_index) === Number(curIdx);
+            }
+            return true;
+         })
+         .sort((a, b) => Number(b.bidSeq ?? b.bid_seq ?? 0) - Number(a.bidSeq ?? a.bid_seq ?? 0));
+   }, [currentAuction?.recentBids, displayAuctionState?.playerId, displayAuctionState?.currentPlayerIndex]);
 
    // Solo vs AI bots detection: strictly device-local rooms
    const isSoloVsBots = useMemo(() => {
@@ -200,11 +240,15 @@ const AuctionRoom = () => {
       if (status !== 'bidding' && status !== 'sold' && status !== 'unsold') return;
       setIsSkippingLot(true);
       try {
-         await votePassLot(id, user?.uid);
+         if ((status === 'sold' || status === 'unsold') && isAdmin && settleCurrentLot) {
+            await settleCurrentLot(id, 'advance');
+         } else {
+            await votePassLot(id, user?.uid);
+         }
       } catch (err) {
-         console.warn('[auction] Pass lot error', err);
+         showErrorFeedback(err?.message || 'Unable to pass/advance lot right now.');
       } finally {
-         setTimeout(() => setIsSkippingLot(false), 400);
+         setTimeout(() => setIsSkippingLot(false), 350);
       }
    };
 
@@ -293,6 +337,12 @@ const AuctionRoom = () => {
    }, []);
 
 
+   useEffect(() => {
+      if (!currentAuction?.hostExpiresAt) return;
+      const timer = setInterval(() => setRecoveryNowMs(Date.now()), 1000);
+      return () => clearInterval(timer);
+   }, [currentAuction?.hostExpiresAt]);
+
    // Sync room status (redirect if waiting or completed)
    useEffect(() => {
       if (!serverReady) return;
@@ -305,12 +355,12 @@ const AuctionRoom = () => {
 
    // Missing-auth redirects must happen in an effect, never during render.
    useEffect(() => {
-      if (!serverReady) return;
+      if (!serverReady || authLoading) return;
       if (!user && !loading && !redirectedToLobbyRef.current) {
          redirectedToLobbyRef.current = true;
          navigate(withServerParam(`/lobby/${id}`, server), { replace: true });
       }
-   }, [user, loading, id, navigate, server, serverReady]);
+   }, [user, authLoading, loading, id, navigate, server, serverReady]);
 
    const TEAM_SONGS = useMemo(() => ({
       'csk': '/CSK.mp3',
@@ -593,7 +643,7 @@ const AuctionRoom = () => {
    }, []);
 
    const isAdmin = isSoloVsBots || currentAuction?.hostId === user?.uid;
-   const currentBid = displayAuctionState?.currentBid || 0;
+   const currentBid = hasValidBid ? toFiniteNumber(displayAuctionState?.currentBid, 0) : 0;
    const nextBidAmount = getNextBidAmount(currentPlayer, currentBid);
    const isMini = currentAuction?.auctionType === 'mini' || currentAuction?.type === 'mini';
 
@@ -673,24 +723,8 @@ const AuctionRoom = () => {
    useEffect(() => {
       if (!serverReady || !id || !user?.uid) return;
       const unsub = joinAuction(id, user.uid, server);
-
-      const autoJoin = async () => {
-         if (server === SERVER_LOCAL || isLocalRoom(id, server)) return;
-         try {
-            await joinRoomDb(id, user.uid, { name: user.displayName || 'Manager' }, server);
-         } catch (e) {
-            if (e?.message?.includes("kicked")) {
-               setBanError(e.message);
-            } else {
-               // Non-blocking: the live subscription still connects the user.
-               console.warn('[auction] Auto-join failed', e);
-            }
-         }
-      };
-      autoJoin();
-
       return () => unsub();
-   }, [id, user?.uid, user?.displayName, joinAuction, joinRoomDb, server, serverReady]);
+   }, [id, user?.uid, joinAuction, server, serverReady]);
 
    useEffect(() => {
       if (currentAuction && user) {
@@ -917,26 +951,70 @@ const AuctionRoom = () => {
 
    const handleBid = async (targetAmount = null) => {
       if (isBiddingInFlight) return;
-      if (displayAuctionState?.highBidderId === user?.uid) return;
+
+      if (!user?.uid || !team || spectateMode) {
+         showErrorFeedback('You are not authorized to bid.');
+         playBeep(220, 0.3);
+         return;
+      }
+
+      if (['completed', 'expired', 'cancelled', 'offline'].includes(currentAuction?.status)) {
+         showErrorFeedback('Auction has ended.');
+         playBeep(220, 0.3);
+         return;
+      }
+
+      if (currentAuction?.status === 'paused' || displayAuctionState?.status === 'paused') {
+         const pausedMsg =
+            currentAuction?.pauseReason === 'creator_offline'
+               ? 'Auction paused automatically — room creator went offline.'
+               : currentAuction?.pauseReason === 'all_participants_offline'
+                  ? 'Auction paused automatically while no managers were connected.'
+                  : 'Auction is paused by the host.';
+         showErrorFeedback(pausedMsg);
+         playBeep(220, 0.3);
+         return;
+      }
+
+      if (displayAuctionState?.status !== 'bidding') {
+         showErrorFeedback('Current player lot is closed for bidding.');
+         playBeep(220, 0.3);
+         return;
+      }
+
+      if (!isSoloVsBots && typeof navigator !== 'undefined' && navigator.onLine === false) {
+         showErrorFeedback('Connection lost.');
+         playBeep(220, 0.3);
+         return;
+      }
+
+      if (isLeadingBidder) {
+         showErrorFeedback('You already hold the highest bid.');
+         return;
+      }
 
       const bidToPlace = typeof targetAmount === 'number' && Number.isFinite(targetAmount)
-         ? targetAmount
+         ? r2(targetAmount)
          : nextBidAmount;
+
+      if (hasValidBid && bidToPlace <= currentBid) {
+         showErrorFeedback('Another team has already placed a higher bid.');
+         playBeep(220, 0.3);
+         return;
+      }
 
       // Budget Guard
       if ((team?.budgetRemaining || 0) < bidToPlace) {
-         setError('Insufficient Budget');
+         showErrorFeedback('Insufficient remaining purse.');
          playBeep(220, 0.3);
-         setTimeout(() => setError(''), 3000);
          return;
       }
 
       // Squad Size Guard
       const squadLimit = toFiniteNumber(currentAuction?.squadLimit, 25);
       if ((team?.squad?.length || 0) >= squadLimit) {
-         setError(`Squad Full (Max ${squadLimit} Players)`);
+         showErrorFeedback('Squad limit reached.');
          playBeep(220, 0.3);
-         setTimeout(() => setError(''), 3000);
          return;
       }
 
@@ -947,37 +1025,44 @@ const AuctionRoom = () => {
          const overseasCount = countOverseas(team?.squad, IPL_PLAYERS);
 
          if (overseasCount >= overseasLimit) {
-            setError(`Overseas Player Limit Reached (Max ${overseasLimit})`);
-            playBeep(220, 0.3); // Low error beep
-            setTimeout(() => setError(''), 3000);
+            showErrorFeedback('Overseas player limit reached.');
+            playBeep(220, 0.3);
             return;
          }
       }
 
-      playBeep(660, 0.1);
       setError('');
+      setBidSuccess('');
       setIsBiddingInFlight(true);
-
-      setOptimisticState({
-         ...displayAuctionState,
-         currentBid: bidToPlace,
-         highBidderId: user?.uid,
-         highBidderName: user?.displayName || 'Manager',
-         highBidderTeamId: team?.teamId,
-         timerEndsAt: getSyncedTime() + (currentAuction?.settings?.bidTimer || 10) * 1000
-      });
 
       try {
          await placeBid(bidToPlace);
+         playBeep(660, 0.1);
+         showSuccessFeedback('Bid placed successfully!');
       } catch (err) {
-         setOptimisticState(null);
-         setError(err?.message || 'Bid failed');
+         showErrorFeedback(formatBidErrorMessage(err));
          playBeep(220, 0.3);
-         setTimeout(() => setError(''), 3000);
       } finally {
          setIsBiddingInFlight(false);
-         // Safety: ensure optimistic state never outlives the bid request
-         setTimeout(() => setOptimisticState(null), 1000);
+      }
+   };
+
+   const isAuctionPaused = currentAuction?.status === 'paused' || displayAuctionState?.status === 'paused';
+
+   const handleTogglePause = async () => {
+      if (isPauseBusy || !id) return;
+      setIsPauseBusy(true);
+      try {
+         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+         if (isAuctionPaused) {
+            await resumeAuction(id);
+         } else {
+            await pauseAuction(id);
+         }
+      } catch (err) {
+         showErrorFeedback(err?.message || 'Unable to update pause state. Please try again.');
+      } finally {
+         setIsPauseBusy(false);
       }
    };
 
@@ -1024,8 +1109,42 @@ const AuctionRoom = () => {
       );
    }
 
-   if (!user && !loading) {
+   if (!user && authLoading) {
       return <PageLoader text="Authenticating..." />;
+   }
+
+   if (roomError && (!currentAuction || currentAuction.id !== id)) {
+      const isTransient = roomError.status === 'timeout' || roomError.status === 'unreachable';
+      return (
+         <div className="fixed inset-0 bg-[#050608] text-white font-sans flex items-center justify-center p-6">
+            <PageBackground showArt={false} />
+            <div className="max-w-md w-full bg-[#0c0d10] border border-white/10 p-8 rounded-[2rem] text-center relative z-10 shadow-2xl space-y-4">
+               <ShieldAlert size={36} className="mx-auto text-amber-400" />
+               <h2 className="text-2xl font-pixel uppercase tracking-tight">
+                  {isTransient ? 'Connection Timeout' : roomError.status === 'cancelled' ? 'Room Closed' : roomError.status === 'expired' ? 'Room Expired' : 'Room Unavailable'}
+               </h2>
+               <p className="text-xs text-slate-400 leading-relaxed">
+                  {roomError.message || 'Unable to load the auction room. Please retry or return to the dashboard.'}
+               </p>
+               <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                  {isTransient && (
+                     <button
+                        onClick={() => user?.uid && joinAuction(id, user.uid, server)}
+                        className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs uppercase tracking-widest rounded-xl transition cursor-pointer"
+                     >
+                        Retry Connection
+                     </button>
+                  )}
+                  <button
+                     onClick={() => navigate('/')}
+                     className="flex-1 py-3 bg-white text-black font-black text-xs uppercase tracking-widest rounded-xl hover:bg-slate-200 transition cursor-pointer"
+                  >
+                     Back to Dashboard
+                  </button>
+               </div>
+            </div>
+         </div>
+      );
    }
 
    if (!serverReady || loading || !currentAuction || currentAuction.id !== id) {
@@ -1071,14 +1190,14 @@ const AuctionRoom = () => {
          }, server);
       } catch (err) {
          console.error('[auction] Failed to join selected team', err);
-         setError('Failed to join that team. Please try again.');
-         setTimeout(() => setError(''), 3000);
+         setError(err?.message || 'Failed to join that team. Please try again.');
+         setTimeout(() => setError(''), 3500);
          setJoiningTeam(null);
       }
    };
 
-   // Team Selection Guard — show team picker or "room full" error (unless in Spectate Mode or Local Solo Room)
-   if (!spectateMode && !team && !loading && user && !isSoloVsBots) {
+   // Team Selection Guard — show team picker or host console / spectator option (unless already in Spectate Mode or Local Solo Room)
+   if (!spectateMode && !team && !loading && user && !isSoloVsBots && !(isAdmin && currentAuction?.status === 'paused')) {
       const takenTeamIds = new Set(roomTeams.map(t => t.teamId));
       (currentAuction?.players || []).forEach(p => { if (p.team) takenTeamIds.add(p.team); });
       const availableTeams = TEAMS.filter(t => !takenTeamIds.has(t.id));
@@ -1168,6 +1287,32 @@ const AuctionRoom = () => {
       );
    }
 
+   if (['expired', 'offline', 'cancelled'].includes(currentAuction?.status)) {
+      const isCancelled = currentAuction?.status === 'cancelled';
+      return (
+         <div className="fixed inset-0 bg-[#050608] text-white font-sans flex items-center justify-center p-6">
+            <PageBackground />
+            <div className="max-w-md w-full bg-[#0c0d10] border border-white/10 p-8 rounded-[2rem] text-center relative z-10 shadow-2xl space-y-4">
+               <ShieldAlert size={36} className="mx-auto text-amber-400" />
+               <h2 className="text-2xl font-pixel uppercase tracking-tight">
+                  {isCancelled ? 'Room Closed' : 'Room Expired'}
+               </h2>
+               <p className="text-xs text-slate-400 leading-relaxed">
+                  {roomError?.message || 'This auction room is closed and can no longer receive bids. All recorded auction history has been preserved.'}
+               </p>
+               <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                  <button
+                     onClick={() => navigate('/')}
+                     className="flex-1 py-3 bg-white text-black font-black text-xs uppercase tracking-widest rounded-xl hover:bg-slate-200 transition cursor-pointer"
+                  >
+                     Back to Dashboard
+                  </button>
+               </div>
+            </div>
+         </div>
+      );
+   }
+
    return (
       <div ref={bindRoomShell} className="auction-room-shell fixed inset-0 bg-[#000000] text-white font-sans flex flex-col items-center overflow-hidden selection:bg-white/20 selection:text-white">
          <PageBackground showArt={false} />
@@ -1217,30 +1362,25 @@ const AuctionRoom = () => {
 
                {isAdmin && (
                   <div className="flex items-center gap-1 sm:gap-2">
-                     {displayAuctionState?.status === 'paused' ? (
+                     {isAuctionPaused ? (
                         <button
-                           onClick={() => {
-                              if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-                              resumeAuction(id);
-                           }}
-                           className="p-1 sm:px-2.5 sm:py-1.5 bg-white/5 border border-white/10 rounded-lg text-slate-300 text-[10px] compact:text-[9px] font-black uppercase tracking-widest hover:bg-white/10 hover:text-white transition-all cursor-pointer flex items-center gap-1"
+                           disabled={isPauseBusy}
+                           onClick={handleTogglePause}
+                           className="p-1 sm:px-2.5 sm:py-1.5 bg-emerald-500/15 border border-emerald-500/35 rounded-lg text-emerald-300 text-[10px] compact:text-[9px] font-black uppercase tracking-widest hover:bg-emerald-500/25 hover:text-emerald-200 disabled:opacity-50 transition-all cursor-pointer flex items-center gap-1"
                            title="Resume Auction"
                         >
-                           <PlayCircle size={13} /> <span className="hidden md:inline">Resume</span>
+                           {isPauseBusy ? <Loader2 size={13} className="animate-spin" /> : <PlayCircle size={13} />}
+                           <span className="hidden md:inline">{isPauseBusy ? 'Resuming...' : 'Resume'}</span>
                         </button>
                      ) : (
                         <button
-                           disabled={displayAuctionState?.status !== 'bidding'}
-                           onClick={() => {
-                              const remainingMs = (displayAuctionState?.timerEndsAt || 0) - getSyncedTime();
-                              if (displayAuctionState?.status !== 'bidding' || remainingMs < 2000) return;
-                              if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-                              pauseAuction(id);
-                           }}
+                           disabled={isPauseBusy || displayAuctionState?.status !== 'bidding'}
+                           onClick={handleTogglePause}
                            className="p-1 sm:px-2.5 sm:py-1.5 bg-white/5 border border-white/10 rounded-lg text-slate-300 text-[10px] compact:text-[9px] font-black uppercase tracking-widest hover:bg-white/10 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center gap-1"
                            title={displayAuctionState?.status !== 'bidding' ? "Cannot pause outside bidding" : "Pause Auction"}
                         >
-                           <Pause size={13} /> <span className="hidden md:inline">Pause</span>
+                           {isPauseBusy ? <Loader2 size={13} className="animate-spin" /> : <Pause size={13} />}
+                           <span className="hidden md:inline">{isPauseBusy ? 'Pausing...' : 'Pause'}</span>
                         </button>
                      )}
                      <button
@@ -1261,6 +1401,16 @@ const AuctionRoom = () => {
                )}
                <div className="flex items-center gap-1 border-l border-white/10 pl-1.5 sm:pl-3">
                   <button
+                     type="button"
+                     onClick={() => setShowHowItWorks(true)}
+                     className="px-2 sm:px-3 py-1 sm:py-1.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 rounded-lg text-emerald-300 hover:text-emerald-200 text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                     title="How Auction Works"
+                  >
+                     <HelpCircle size={13} />
+                     <span className="hidden sm:inline">HOW AUCTION WORKS</span>
+                     <span className="sm:hidden">RULES</span>
+                  </button>
+                  <button
                      onClick={() => setShowSettings(!showSettings)}
                      className={`p-1 sm:p-1.5 rounded-lg border transition-all cursor-pointer ${showSettings ? 'bg-white/10 border-white/20 text-white shadow-sm' : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-white'}`}
                      title="Local & Room Settings"
@@ -1272,8 +1422,79 @@ const AuctionRoom = () => {
             </div>
          </header>
 
+         {socketStatus === 'connecting' && !isSoloVsBots && (
+            <div className="w-full bg-slate-800/80 border-b border-white/10 px-4 py-1.5 flex items-center justify-center gap-2 text-slate-300 text-[10px] font-black uppercase tracking-widest z-40 shrink-0">
+               <div className="w-2 h-2 rounded-full bg-slate-400 animate-pulse" />
+               <span>CONNECTING TO LIVE AUCTION SERVER...</span>
+            </div>
+         )}
+
+         {socketStatus === 'reconnecting' && !isSoloVsBots && (
+            <div className="w-full bg-amber-500/15 border-b border-amber-500/30 px-4 py-1.5 flex items-center justify-center gap-2 text-amber-200 text-[10px] font-black uppercase tracking-widest z-40 shrink-0">
+               <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+               <span>RECONNECTING — Bids, purses, and squads preserved</span>
+            </div>
+         )}
+
+         {isAuctionPaused && (
+            <div className="w-full bg-amber-500/10 border-b border-amber-500/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs z-40 shrink-0">
+               <div className="flex items-center gap-2 text-amber-300 font-bold">
+                  <Pause size={15} className="shrink-0" />
+                  <span>
+                     {currentAuction?.pauseReason === 'creator_offline'
+                        ? 'Auction paused automatically — room creator went offline. State preserved.'
+                        : currentAuction?.pauseReason === 'all_participants_offline'
+                           ? 'Auction paused automatically while no managers were connected.'
+                           : 'Auction is currently paused by the host.'}
+                  </span>
+               </div>
+               <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/30 text-[10px] font-black uppercase tracking-widest text-amber-200">
+                     PAUSED
+                  </span>
+                  {isAdmin && (
+                     <button
+                        type="button"
+                        disabled={isPauseBusy}
+                        onClick={handleTogglePause}
+                        className="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-black text-[10px] font-black uppercase tracking-wider rounded-lg cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                     >
+                        {isPauseBusy ? <Loader2 size={12} className="animate-spin" /> : <PlayCircle size={12} />}
+                        <span>{isPauseBusy ? 'Resuming...' : 'Resume Auction'}</span>
+                     </button>
+                  )}
+                  {!isAdmin && currentAuction?.hostExpiresAt && !spectateMode && (() => {
+                  const hostExpMs = new Date(currentAuction.hostExpiresAt).getTime();
+                  const remRecoverySec = Math.max(0, Math.ceil((hostExpMs - recoveryNowMs) / 1000));
+                  return remRecoverySec === 0 ? (
+                     <button
+                        disabled={claimBusy}
+                        onClick={async () => {
+                           setClaimBusy(true);
+                           try {
+                              await claimHost(id);
+                           } catch (err) {
+                              setError(err?.message || 'Unable to claim acting host');
+                           } finally {
+                              setClaimBusy(false);
+                           }
+                        }}
+                        className="px-3 py-1 bg-amber-400 hover:bg-amber-300 text-black text-[10px] font-black uppercase tracking-wider rounded-lg cursor-pointer"
+                     >
+                        {claimBusy ? 'Transferring...' : 'Claim Acting Host'}
+                     </button>
+                  ) : (
+                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        Host recovery unlocks in {remRecoverySec}s
+                     </span>
+                  );
+               })()}
+               </div>
+            </div>
+         )}
+
          <div className="w-full flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden relative pb-[max(4.5rem,calc(3.75rem+env(safe-area-inset-bottom)))] md:pb-0">
-            <aside className={`${mobileTab === 'squad' ? 'flex' : 'hidden'} md:flex flex-1 md:flex-none md:shrink-0 w-full md:w-56 lg:w-64 xl:w-80 bg-[#0c0d10]/90 backdrop-blur-xl border-r border-white/10 flex-col h-full overflow-hidden relative z-10`}>
+            <aside className={`${mobileTab === 'squad' ? 'flex' : 'hidden'} md:flex flex-1 md:flex-none md:shrink-0 w-full md:w-64 lg:w-72 xl:w-80 bg-[#0c0d10]/90 backdrop-blur-xl border-r border-white/10 flex-col h-full overflow-hidden relative z-10`}>
                <div className="h-14 compact:h-12 border-b border-white/10 bg-[#0c0d10] flex items-center px-6 shrink-0">
                   <span className="text-[10px] compact:text-[9px] font-pixel text-slate-400 uppercase tracking-widest leading-none">Auction Teams</span>
                </div>
@@ -1291,23 +1512,32 @@ const AuctionRoom = () => {
                            <div className="mb-2 last:mb-0">
                               <button
                               onClick={() => setSelectedTeamId(isSelected ? null : (manager?.id || t.id))}
-                              className={`w-full text-left py-2.5 compact:py-2 px-3 rounded-xl border transition-all flex items-center justify-between group cursor-pointer ${isSelected ? 'bg-[#0e1015] border-white/20 shadow-[0_4px_24px_rgba(0,0,0,0.5)]' : 'bg-[#0e1015]/90 border-white/5 hover:bg-white/[0.05] hover:border-white/10'}`}
+                              className={`w-full text-left py-2.5 compact:py-2 px-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 group cursor-pointer ${isSelected ? 'bg-[#0e1015] border-white/20 shadow-[0_4px_24px_rgba(0,0,0,0.5)]' : 'bg-[#0e1015]/90 border-white/5 hover:bg-white/[0.05] hover:border-white/10'}`}
                            >
-                              <div className="flex items-center gap-2">
-                                 <span className="font-pixel text-[10px] compact:text-[9px] text-slate-400 font-bold w-3.5 text-center shrink-0">
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                 <span className="font-pixel text-[10px] compact:text-[9px] text-slate-400 font-bold w-4 text-center shrink-0">
                                     {idx + 1}
                                  </span>
                                  <div className="w-8 h-8 compact:w-7 compact:h-7 rounded-lg bg-white/5 p-1 flex items-center justify-center shrink-0">
                                     <img src={t.logo} alt={`${t.name} Logo`} className="w-full h-full object-contain" />
                                  </div>
-                                 <div className="overflow-hidden">
-                                    <h5 className="text-[11px] compact:text-[10px] font-bold text-white leading-tight truncate max-w-[110px]">{t.name}</h5>
-                                    <div className="flex items-center gap-1.5 mt-0.5">
+                                 <div className="min-w-0 flex-1 overflow-hidden">
+                                    <h5 className="text-[11px] compact:text-[10px] font-bold text-white leading-tight truncate">{t.name}</h5>
+                                    <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                                        {manager ? (
                                           <>
-                                             <div className={`w-1.5 h-1.5 rounded-full ${manager.isOnline ? 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.4)] animate-pulse' : 'bg-gray-600'}`} />
-                                             <span className="text-[9px] compact:text-[8px] font-semibold text-gray-400 truncate max-w-[110px]">
-                                                {manager.name} {isMyTeam ? '(You)' : ''}
+                                             <div
+                                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                   manager.isBot || manager.isOnline || manager.presenceStatus === 'online' || (isLocalRoom(id, server) && isMyTeam)
+                                                      ? 'bg-emerald-400 shadow-[0_0_6px_rgba(34,197,94,0.4)]'
+                                                      : manager.presenceStatus === 'reconnecting'
+                                                         ? 'bg-amber-400 animate-pulse'
+                                                         : 'bg-gray-600'
+                                                }`}
+                                                title={manager.isBot ? 'Active Bot' : (isLocalRoom(id, server) && isMyTeam ? 'ONLINE' : (manager.presenceStatus || (manager.isOnline ? 'online' : 'offline')).toUpperCase())}
+                                             />
+                                             <span className="text-[9px] compact:text-[8px] font-semibold text-gray-400 truncate" title={manager.isBot && manager.personalityLabel ? `${manager.name} • ${manager.personalityLabel}` : manager.name}>
+                                                {manager.name}{manager.isBot && manager.personalityLabel ? ` • ${manager.personalityLabel.split(' ')[0]}` : ''}{isMyTeam ? ' (You)' : ''}
                                              </span>
                                           </>
                                        ) : (
@@ -1318,16 +1548,16 @@ const AuctionRoom = () => {
                                     </div>
                                  </div>
                               </div>
-                              <div className="flex items-center gap-4">
-                                 <div className="text-right">
-                                    <span className="text-[10px] compact:text-[9px] font-bold block leading-none text-gray-200">
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                 <div className="text-right whitespace-nowrap">
+                                    <span className="text-[10px] compact:text-[9px] font-bold block leading-none text-gray-200 tabular-nums">
                                        ₹{formatCrores(teamDoc?.budgetRemaining ?? toFiniteNumber(currentAuction?.settings?.budget, 120))} Cr
                                     </span>
                                     <span className="text-[8px] compact:text-[7px] font-bold text-gray-500 uppercase tracking-widest mt-0.5 block">
                                        {teamDoc?.squad?.length || 0}/{toFiniteNumber(currentAuction?.squadLimit, 25)}
                                     </span>
                                  </div>
-                                 <ChevronDown size={12} className={`text-gray-500 transition-transform duration-300 ${isSelected ? 'rotate-180' : ''}`} />
+                                 <ChevronDown size={12} className={`text-gray-500 shrink-0 transition-transform duration-300 ${isSelected ? 'rotate-180' : ''}`} />
                               </div>
                            </button>
 
@@ -1444,7 +1674,14 @@ const AuctionRoom = () => {
                                >
                                   <div className="relative w-full rounded-[2rem] overflow-hidden bg-[#0c0d10] border border-white/10 shadow-[0_24px_70px_rgba(0,0,0,0.8)]">
                                      {/* Franchise Ambient Glow Background */}
-                                     <div className={`absolute inset-0 opacity-25 bg-gradient-to-br ${isSold && buyerTeam ? buyerTeam.color.replace('bg-', 'from-') : 'from-red-600'} to-black`} />
+                                     <div
+                                        className="absolute inset-0 opacity-30"
+                                        style={{
+                                           backgroundImage: `linear-gradient(135deg, ${
+                                              isSold && buyerTeam ? (TEAM_THEME[buyerTeam.id]?.primary || '#2563eb') : '#dc2626'
+                                           } 0%, #000000 100%)`,
+                                        }}
+                                     />
                                      <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.15)_1px,transparent_1px)] [background-size:12px_12px] opacity-20 pointer-events-none" />
 
                                      <div className="relative p-3.5 sm:p-6 compact:p-4 flex flex-col justify-between gap-2.5 sm:gap-4 z-10">
@@ -1465,7 +1702,10 @@ const AuctionRoom = () => {
                                               {isSold ? (
                                                  <>
                                                     <span className="text-[9px] sm:text-[10px] font-bold text-white/50 leading-none block">Sold to</span>
-                                                    <span className="text-xs sm:text-sm font-black text-white block mt-0.5">{displayAuctionState.highBidderName || buyerTeam?.name}</span>
+                                                    <span className="text-xs sm:text-sm font-black text-white block mt-0.5">
+                                                       {displayAuctionState.highBidderName || buyerTeam?.name}
+                                                       {buyerTeam?.id && displayAuctionState.highBidderName !== buyerTeam.id ? ` (${buyerTeam.id})` : ''}
+                                                    </span>
                                                  </>
                                               ) : (
                                                  <span className="text-xs sm:text-sm font-black text-red-400 block mt-0.5">Unsold</span>
@@ -1552,9 +1792,9 @@ const AuctionRoom = () => {
                                           getSyncedTime={getSyncedTime}
                                        />
 
-                                       <div className="p-2.5 sm:p-4 md:p-4 lg:p-5 flex flex-row items-stretch gap-3 sm:gap-4 md:gap-4 lg:gap-5 relative z-10">
-                                          {/* 1. Hero image: full-height portrait on left (mobile & desktop/tablet) */}
-                                          <div className="relative w-24 sm:w-44 md:w-48 lg:w-52 min-h-[128px] sm:min-h-0 sm:h-[215px] md:h-[225px] lg:h-[235px] bg-[#0c0d10] rounded-xl sm:rounded-2xl overflow-hidden border border-white/10 z-10 sm:shadow-[0_12px_40px_rgba(0,0,0,0.4)] group shrink-0">
+                                       <div className="p-3 sm:p-4 lg:p-5 flex flex-row sm:flex-col 2xl:flex-row items-stretch sm:items-center 2xl:items-stretch gap-3 sm:gap-4 relative z-10">
+                                          {/* 1. Hero image: compact left on mobile, centered portrait on standard desktop, left on ultrawide */}
+                                          <div className="relative w-24 sm:w-44 2xl:w-52 h-[128px] sm:h-[180px] 2xl:h-[235px] bg-[#0c0d10] rounded-xl sm:rounded-2xl overflow-hidden border border-white/10 z-10 sm:shadow-[0_12px_40px_rgba(0,0,0,0.4)] group shrink-0">
                                              <img
                                                 src={currentPlayer.image}
                                                 alt={currentPlayer.name}
@@ -1616,7 +1856,7 @@ const AuctionRoom = () => {
                                                       </div>
 
                                                       {/* Desktop / Tablet Stats: Sleek integrated broadcast bar */}
-                                                      <div className="hidden sm:grid grid-cols-4 gap-1.5 md:gap-2 bg-white/[0.02] p-2 sm:p-2 md:p-2.5 rounded-xl sm:rounded-2xl border border-white/10 backdrop-blur-md my-1.5 sm:my-2">
+                                                      <div className="hidden sm:grid grid-cols-4 gap-2 bg-white/[0.02] p-2.5 rounded-xl sm:rounded-2xl border border-white/10 backdrop-blur-md my-2 overflow-hidden">
                                                          {entries.map(([key, value], index) => {
                                                             const desktopLabelMap = {
                                                                matches: 'Matches', runs: 'Runs', wickets: 'Wickets',
@@ -1626,9 +1866,9 @@ const AuctionRoom = () => {
                                                             const label = desktopLabelMap[key] || key;
                                                             
                                                             return (
-                                                               <div key={key} className={`text-center ${index > 0 ? 'border-l border-white/5' : ''}`}>
-                                                                  <span className="block text-[7.5px] sm:text-[8px] md:text-[8.5px] font-pixel text-slate-400 uppercase tracking-widest mb-0.5 truncate">{label}</span>
-                                                                  <span className="text-sm sm:text-base md:text-lg font-bold text-white tracking-wide">{value}</span>
+                                                               <div key={key} className={`text-center min-w-0 px-1 ${index > 0 ? 'border-l border-white/10' : ''}`}>
+                                                                  <span className="block text-[8px] font-pixel text-slate-400 uppercase tracking-wider mb-0.5 truncate">{label}</span>
+                                                                  <span className="block text-sm md:text-base font-bold text-white tracking-tight tabular-nums truncate">{value}</span>
                                                                </div>
                                                             );
                                                          })}
@@ -1637,44 +1877,24 @@ const AuctionRoom = () => {
                                                 );
                                              })()}
 
-                                             {/* 4. Current Bid & Timer Row */}
+                                             {/* 4. Current Bid, Base Price & Timer Row */}
                                              <div className="flex items-center justify-between gap-2 sm:gap-3 mt-0.5 sm:mt-1.5 xl:mt-2 sm:pt-2 sm:border-t sm:border-white/5">
                                                 <div className="text-left min-w-0 flex-1">
-                                                   <span className="text-[7.5px] sm:text-[9px] xl:text-[10px] font-black text-gray-500 uppercase tracking-widest block mb-0.5 sm:mb-1">
-                                                      Current Bid
-                                                   </span>
-                                                   <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap">
-                                                      <span className="text-lg xs:text-xl sm:text-xl xl:text-3xl font-extrabold text-white leading-none whitespace-nowrap">
-                                                         {displayAuctionState?.currentBid == null ? '—' : `₹${formatCrores(displayAuctionState.currentBid)} Cr`}
+                                                   <div className="flex items-center gap-2 mb-0.5 sm:mb-1 flex-wrap">
+                                                      <span className="text-[7.5px] sm:text-[9px] xl:text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                                                         Current Bid
                                                       </span>
-                                                      {displayAuctionState?.highBidderTeamId ? (() => {
-                                                         const bidderTeam = TEAMS.find(t => t.id === displayAuctionState.highBidderTeamId);
-                                                         const shortName = bidderTeam?.id || displayAuctionState.highBidderTeamId;
-                                                         const fullName = bidderTeam?.name || shortName;
-                                                         const rawBidderName = displayAuctionState?.highBidderName || shortName;
-                                                         const bidderName = rawBidderName.length > 22 ? `${rawBidderName.slice(0, 22)}...` : rawBidderName;
-
-                                                         return (
-                                                            <div
-                                                               className="flex items-center gap-1.5 sm:gap-2 bg-white/5 border border-white/10 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg sm:rounded-xl max-w-[140px] sm:max-w-[240px] md:max-w-[280px]"
-                                                               title={`${rawBidderName} (${fullName})`}
-                                                            >
-                                                               <div className="w-4 h-4 sm:w-6 sm:h-6 rounded-md sm:rounded-lg bg-white/5 border border-white/10 p-0.5 flex items-center justify-center shrink-0">
-                                                                  <img src={bidderTeam?.logo} alt="High Bidder Team Logo" className="w-full h-full object-contain" />
-                                                               </div>
-                                                               <div className="flex flex-col min-w-0 text-left">
-                                                                  <span className="text-[7px] sm:text-[8px] font-pixel text-slate-400 uppercase tracking-widest truncate leading-tight">
-                                                                     {shortName}
-                                                                  </span>
-                                                                  <span className="text-[8px] sm:text-[9.5px] md:text-[10px] font-black text-white uppercase tracking-wider truncate leading-tight">
-                                                                     {bidderName}
-                                                                  </span>
-                                                               </div>
-                                                            </div>
-                                                         );
-                                                      })() : (
-                                                         <span className="text-[8px] sm:text-[9px] font-bold text-gray-500 uppercase tracking-widest bg-white/[0.02] border border-white/5 px-2 py-0.5 sm:py-1 rounded-lg">
-                                                            No Bids
+                                                      <span className="text-[8px] sm:text-[9px] font-mono font-bold text-slate-400 bg-white/5 border border-white/10 px-1.5 py-0.5 rounded-md">
+                                                         Base ₹{formatCrores(currentPlayer?.basePrice)} Cr
+                                                      </span>
+                                                   </div>
+                                                   <div className="flex items-baseline gap-2 flex-wrap">
+                                                      <span className="text-lg xs:text-xl sm:text-2xl xl:text-3xl font-extrabold text-white leading-none whitespace-nowrap">
+                                                         {hasValidBid ? `₹${formatCrores(displayAuctionState.currentBid)} Cr` : '₹0.00 Cr'}
+                                                      </span>
+                                                      {!hasValidBid && (
+                                                         <span className="text-[8px] sm:text-[9px] font-bold text-amber-300/90 uppercase tracking-widest bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-lg">
+                                                            Open at ₹{formatCrores(nextBidAmount)} Cr
                                                          </span>
                                                       )}
                                                    </div>
@@ -1694,6 +1914,88 @@ const AuctionRoom = () => {
                                                    />
                                                 </div>
                                              </div>
+
+                                             {/* Dedicated Leading Bidder Banner */}
+                                             {displayAuctionState?.status === 'bidding' && displayAuctionState?.thinkingBot?.name && (
+                                                <div className="mt-2 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-[10px] sm:text-xs font-semibold">
+                                                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                                   <span className="truncate">
+                                                      {displayAuctionState.thinkingBot.name}
+                                                      {displayAuctionState.thinkingBot.teamId ? ` (${displayAuctionState.thinkingBot.teamId})` : ''} is thinking...
+                                                   </span>
+                                                </div>
+                                             )}
+                                             {hasValidBid ? (() => {
+                                                const bidderTeam = TEAMS.find(t => t.id === displayAuctionState.highBidderTeamId);
+                                                const shortName = bidderTeam?.id || displayAuctionState.highBidderTeamId;
+                                                const fullName = TEAM_THEME[shortName]?.fullName || bidderTeam?.name || shortName;
+                                                const rawBidderName = displayAuctionState?.highBidderName || shortName;
+                                                const bidderName = rawBidderName.length > 22 ? `${rawBidderName.slice(0, 22)}...` : rawBidderName;
+
+                                                return (
+                                                   <div
+                                                      className={`mt-2 sm:mt-2.5 flex items-center justify-between gap-2.5 px-2.5 sm:px-3.5 py-2 rounded-xl sm:rounded-2xl border transition-all ${
+                                                         isLeadingBidder
+                                                            ? 'bg-emerald-500/15 border-emerald-500/45 shadow-[0_0_24px_rgba(16,185,129,0.14)]'
+                                                            : 'bg-white/[0.04] border-white/15 shadow-sm'
+                                                      }`}
+                                                      title={`${shortName} | ${rawBidderName} (${fullName})`}
+                                                   >
+                                                      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                                                         <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white/10 border border-white/15 p-1 flex items-center justify-center shrink-0">
+                                                            {bidderTeam?.logo ? (
+                                                               <img src={bidderTeam.logo} alt={`${fullName} Logo`} className="w-full h-full object-contain" />
+                                                            ) : (
+                                                               <span className="text-[10px] font-black text-white">{shortName}</span>
+                                                            )}
+                                                         </div>
+                                                         <div className="flex flex-col min-w-0 text-left">
+                                                            <div className="flex items-center gap-1.5">
+                                                               <span className={`text-[7.5px] sm:text-[8.5px] font-black uppercase tracking-widest leading-none ${isLeadingBidder ? 'text-emerald-300' : 'text-amber-300'}`}>
+                                                                  LEADING BIDDER
+                                                               </span>
+                                                               {isLeadingBidder && (
+                                                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 text-[7px] font-black uppercase tracking-wider leading-none">
+                                                                     YOU LEAD
+                                                                  </span>
+                                                               )}
+                                                            </div>
+                                                            <span className="text-[11px] sm:text-xs md:text-sm font-black text-white uppercase tracking-wide truncate leading-tight mt-0.5">
+                                                               {shortName} | {bidderName}
+                                                            </span>
+                                                            <span className="text-[8px] sm:text-[9px] text-slate-400 font-semibold truncate leading-tight hidden sm:block">
+                                                               {fullName}
+                                                            </span>
+                                                         </div>
+                                                      </div>
+
+                                                      <div className="text-right shrink-0">
+                                                         <span className="block text-[7px] sm:text-[8px] font-bold text-slate-400 uppercase tracking-widest">
+                                                            CURRENT BID
+                                                         </span>
+                                                         <span className="text-xs sm:text-sm md:text-base font-black text-emerald-300 whitespace-nowrap">
+                                                            ₹{formatCrores(displayAuctionState.currentBid)} CR
+                                                         </span>
+                                                      </div>
+                                                   </div>
+                                                );
+                                             })() : (
+                                                <div
+                                                   className="mt-2 sm:mt-2.5 flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl sm:rounded-2xl bg-white/[0.02] border border-white/10"
+                                                >
+                                                   <div className="flex items-center gap-2 min-w-0">
+                                                      <span className="text-[8px] sm:text-[9px] font-black text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                                                         LEADING BIDDER
+                                                      </span>
+                                                      <span className="text-[10px] sm:text-xs font-black text-slate-300 uppercase tracking-wider px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 whitespace-nowrap">
+                                                         NO BIDS
+                                                      </span>
+                                                   </div>
+                                                   <span className="text-[9px] sm:text-[10px] font-semibold text-slate-500 whitespace-nowrap">
+                                                      Awaiting opening bid
+                                                   </span>
+                                                </div>
+                                             )}
                                           </div>
                                        </div>
 
@@ -1729,32 +2031,73 @@ const AuctionRoom = () => {
                                              );
                                           })()}
 
-                                          {/* Quick Jump Bid Buttons */}
-                                          {!spectateMode && displayAuctionState?.status === 'bidding' && (
-                                             <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 px-1">
-                                                <span className="text-[10px] font-pixel text-slate-400 uppercase tracking-widest mr-auto hidden xs:inline">Jump Bid:</span>
-                                                {[0.5, 0.75, 1].map((jump) => {
-                                                   const current = toFiniteNumber(displayAuctionState?.currentBid, 0);
-                                                   const targetAmount = r2(current === 0 ? toFiniteNumber(currentPlayer?.basePrice, 0) + jump : current + jump);
-                                                   const isAffordable = (team?.budgetRemaining || 0) >= targetAmount;
-                                                   const isLeading = displayAuctionState?.highBidderId === user?.uid;
-                                                   const disabled = !team || isLeading || !isAffordable || isBiddingInFlight;
-
-                                                   return (
-                                                      <button
-                                                         key={jump}
-                                                         type="button"
-                                                         onClick={() => handleBid(targetAmount)}
-                                                         disabled={disabled}
-                                                         className="flex-1 sm:flex-initial px-2.5 sm:px-3 py-1 sm:py-1 rounded-xl text-xs font-mono font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:border-emerald-500/60 disabled:opacity-30 disabled:border-white/5 disabled:text-slate-500 disabled:pointer-events-none transition-all active:scale-95 cursor-pointer text-center"
-                                                         title={disabled ? (isLeading ? 'Leading bidder' : 'Insufficient budget') : `Jump bid to ₹${formatCrores(targetAmount)} Cr`}
-                                                      >
-                                                         +{jump} Cr <span className="opacity-70 text-[10px] hidden sm:inline">(₹{formatCrores(targetAmount)})</span>
-                                                      </button>
-                                                   );
-                                                })}
+                                          {/* Inline Instant Bid Feedback (Success / Error) */}
+                                          {(bidSuccess || error) && (
+                                             <div
+                                                className={`px-3 py-1.5 rounded-xl border text-[10px] sm:text-xs font-bold flex items-center gap-2 ${
+                                                   bidSuccess
+                                                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                                      : 'bg-red-500/15 border-red-500/40 text-red-300'
+                                                }`}
+                                             >
+                                                {bidSuccess ? <CheckCircle2 size={14} className="shrink-0" /> : <AlertCircle size={14} className="shrink-0" />}
+                                                <span className="truncate">{bidSuccess || error}</span>
                                              </div>
                                           )}
+
+                                          {/* Quick Jump Bid Buttons */}
+                                          {!spectateMode && displayAuctionState?.status === 'bidding' && (() => {
+                                             const squadLimit = toFiniteNumber(currentAuction?.squadLimit, 25);
+                                             const overseasLimit = toFiniteNumber(currentAuction?.overseasLimit, 8);
+                                             const isSquadFull = (team?.squad?.length || 0) >= squadLimit;
+                                             const isOverseasBlocked =
+                                                isOverseasPlayer(currentPlayer) &&
+                                                countOverseas(team?.squad, IPL_PLAYERS) >= overseasLimit;
+
+                                             return (
+                                                <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 px-1">
+                                                   <span className="text-[10px] font-pixel text-slate-400 uppercase tracking-widest mr-auto hidden xs:inline">Jump Bid:</span>
+                                                   {[0.5, 0.75, 1].map((jump) => {
+                                                      const current = currentBid;
+                                                      const targetAmount = r2(current === 0 ? toFiniteNumber(currentPlayer?.basePrice, 0) + jump : current + jump);
+                                                      const isAffordable = (team?.budgetRemaining || 0) >= targetAmount;
+                                                      const disabled =
+                                                         !team ||
+                                                         currentAuction?.status !== 'active' ||
+                                                         isLeadingBidder ||
+                                                         !isAffordable ||
+                                                         isSquadFull ||
+                                                         isOverseasBlocked ||
+                                                         isBiddingInFlight;
+
+                                                      const disabledReason = !team
+                                                         ? 'Join a franchise to bid'
+                                                         : isLeadingBidder
+                                                         ? 'You already hold the highest bid'
+                                                         : isSquadFull
+                                                         ? 'Squad limit reached'
+                                                         : isOverseasBlocked
+                                                         ? 'Overseas player limit reached'
+                                                         : !isAffordable
+                                                         ? 'Insufficient remaining purse'
+                                                         : `Jump bid to ₹${formatCrores(targetAmount)} Cr`;
+
+                                                      return (
+                                                         <button
+                                                            key={jump}
+                                                            type="button"
+                                                            onClick={() => handleBid(targetAmount)}
+                                                            disabled={disabled}
+                                                            className="flex-1 sm:flex-initial px-2.5 sm:px-3 py-1 sm:py-1 rounded-xl text-xs font-mono font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:border-emerald-500/60 disabled:opacity-30 disabled:border-white/5 disabled:text-slate-500 disabled:pointer-events-none transition-all active:scale-95 cursor-pointer text-center"
+                                                            title={disabledReason}
+                                                         >
+                                                            +{jump} Cr <span className="opacity-70 text-[10px] hidden sm:inline">(₹{formatCrores(targetAmount)})</span>
+                                                         </button>
+                                                      );
+                                                   })}
+                                                </div>
+                                             );
+                                          })()}
 
                                           <div className="flex gap-2 sm:gap-3 md:gap-3">
                                              {/* Pass / Next Lot Button (Every Human Manager during bidding; Host during celebration) */}
@@ -1762,7 +2105,7 @@ const AuctionRoom = () => {
                                                 <button
                                                    type="button"
                                                    onClick={handleSoloSkip}
-                                                   disabled={isSkippingLot || (displayAuctionState?.status !== 'bidding' && displayAuctionState?.status !== 'sold' && displayAuctionState?.status !== 'unsold')}
+                                                   disabled={isSkippingLot || isLeadingBidder || (displayAuctionState?.status !== 'bidding' && displayAuctionState?.status !== 'sold' && displayAuctionState?.status !== 'unsold')}
                                                    className={`px-2.5 sm:px-4 md:px-3.5 h-10 sm:h-12 md:h-11 lg:h-12 border rounded-xl md:rounded-2xl flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed font-pixel text-[10px] sm:text-xs tracking-wider cursor-pointer shrink-0 ${
                                                       hasUserPassed && displayAuctionState?.status === 'bidding'
                                                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 hover:bg-amber-500/30 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
@@ -1771,6 +2114,8 @@ const AuctionRoom = () => {
                                                    title={
                                                       displayAuctionState?.status === 'sold' || displayAuctionState?.status === 'unsold'
                                                          ? 'Advance to next lot immediately'
+                                                         : isLeadingBidder
+                                                         ? 'Current highest bidder cannot pass'
                                                          : totalRequired > 1
                                                          ? hasUserPassed
                                                             ? `You agreed to pass (${passedCount}/${totalRequired} agreed). Click to undo.`
@@ -1798,23 +2143,85 @@ const AuctionRoom = () => {
                                              )}
 
                                              <button
+                                                type="button"
                                                 onClick={() => handleBid()}
-                                                disabled={spectateMode || !team || displayAuctionState?.status !== 'bidding' || displayAuctionState?.highBidderId === user?.uid}
-                                                className={`flex-1 h-10 sm:h-12 md:h-11 lg:h-12 font-black text-xs sm:text-sm md:text-sm lg:text-base rounded-xl md:rounded-2xl flex items-center justify-center gap-2 sm:gap-3 transition-all active:scale-[0.98] disabled:opacity-50 disabled:grayscale cursor-pointer ${spectateMode
-                                                   ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                                                   : displayAuctionState?.highBidderId === user?.uid
-                                                      ? 'bg-white/5 text-green-500 border border-green-500/20 shadow-inner'
-                                                      : 'bg-emerald-500 hover:bg-emerald-400 text-black font-black uppercase tracking-wider shadow-[0_10px_30px_rgba(16,185,129,0.2)]'
-                                                   }`}
+                                                disabled={
+                                                   spectateMode ||
+                                                   !team ||
+                                                   currentAuction?.status !== 'active' ||
+                                                   displayAuctionState?.status !== 'bidding' ||
+                                                   isLeadingBidder ||
+                                                   isBiddingInFlight
+                                                }
+                                                className={`flex-1 h-10 sm:h-12 md:h-11 lg:h-12 font-black text-xs sm:text-sm md:text-sm lg:text-base rounded-xl md:rounded-2xl flex items-center justify-center gap-2 sm:gap-3 transition-all active:scale-[0.98] disabled:cursor-not-allowed cursor-pointer ${
+                                                   spectateMode
+                                                      ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20'
+                                                      : displayAuctionState?.status === 'paused' || currentAuction?.status === 'paused'
+                                                      ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30 opacity-75'
+                                                      : isLeadingBidder
+                                                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shadow-inner'
+                                                      : 'bg-emerald-500 hover:bg-emerald-400 text-black font-black uppercase tracking-wider shadow-[0_10px_30px_rgba(16,185,129,0.2)] disabled:opacity-50 disabled:grayscale'
+                                                }`}
                                              >
                                                 {spectateMode ? (
                                                    <span className="flex items-center gap-2 text-xs xl:text-sm font-black uppercase tracking-widest text-blue-400">
                                                       <Eye size={16} /> Spectator View (Read Only)
                                                    </span>
-                                                ) : displayAuctionState?.status === 'paused' ? 'PAUSED' : displayAuctionState?.highBidderId === user?.uid ? "LEADING BIDDER" : `PLACE BID: ₹${formatCrores(nextBidAmount)} Cr`}
+                                                ) : isBiddingInFlight ? (
+                                                   <span className="flex items-center gap-2 uppercase tracking-wider">
+                                                      <Loader2 size={16} className="animate-spin" /> Placing Bid...
+                                                   </span>
+                                                ) : displayAuctionState?.status === 'paused' || currentAuction?.status === 'paused' ? (
+                                                   'AUCTION PAUSED'
+                                                ) : isLeadingBidder ? (
+                                                   <span className="flex items-center gap-2 uppercase tracking-wider text-xs sm:text-sm">
+                                                      <CheckCircle2 size={16} /> You Hold Highest Bid
+                                                   </span>
+                                                ) : (
+                                                   `PLACE BID: ₹${formatCrores(nextBidAmount)} Cr`
+                                                )}
                                              </button>
-                                             <button onClick={() => setShowPlayersOverlay(true)} className="w-10 h-10 sm:w-12 sm:h-12 md:w-11 md:h-11 lg:w-12 lg:h-12 bg-white/5 border border-white/10 rounded-xl md:rounded-2xl flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-all shrink-0"><List size={18} /></button>
+                                             <button type="button" onClick={() => setShowPlayersOverlay(true)} className="w-10 h-10 sm:w-12 sm:h-12 md:w-11 md:h-11 lg:w-12 lg:h-12 bg-white/5 border border-white/10 rounded-xl md:rounded-2xl flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-all shrink-0" title="Browse Player Roster"><List size={18} /></button>
                                           </div>
+
+                                          {/* Current Player Live Bid History */}
+                                          {currentPlayerBids.length > 0 && (
+                                             <div className="pt-1.5 border-t border-white/5">
+                                                <div className="flex items-center justify-between text-[9px] font-black uppercase tracking-widest text-slate-500 mb-1 px-0.5">
+                                                   <span>Lot Bidding History ({currentPlayerBids.length})</span>
+                                                   <span>Newest First</span>
+                                                </div>
+                                                <div className="flex flex-col gap-1 max-h-24 overflow-y-auto custom-scrollbar pr-0.5">
+                                                   {currentPlayerBids.slice(0, 5).map((b, idx) => {
+                                                      const bTeamId = b.teamId || b.team_id;
+                                                      const bTeamMeta = TEAMS.find(t => t.id === bTeamId);
+                                                      const bAmount = toFiniteNumber(b.bidAmount ?? b.bid_amount_cr, 0);
+                                                      const bUser = b.bidderName || b.bidder_name || bTeamId;
+                                                      return (
+                                                         <div
+                                                            key={b.id || `${b.bidSeq || idx}`}
+                                                            className={`flex items-center justify-between px-2.5 py-1 rounded-lg text-[10px] sm:text-xs ${
+                                                               idx === 0
+                                                                  ? 'bg-emerald-500/10 border border-emerald-500/30 text-white'
+                                                                  : 'bg-white/[0.02] border border-white/5 text-slate-400'
+                                                            }`}
+                                                         >
+                                                            <div className="flex items-center gap-2 min-w-0">
+                                                               {bTeamMeta?.logo && (
+                                                                  <img src={bTeamMeta.logo} alt={bTeamId} className="w-4 h-4 object-contain shrink-0" />
+                                                               )}
+                                                               <span className="font-black text-slate-200">{bTeamId}</span>
+                                                               <span className="truncate opacity-80">{bUser}</span>
+                                                            </div>
+                                                            <span className="font-mono font-bold text-emerald-300 shrink-0 ml-2">
+                                                               ₹{formatCrores(bAmount)} Cr
+                                                            </span>
+                                                         </div>
+                                                      );
+                                                   })}
+                                                </div>
+                                             </div>
+                                          )}
                                        </div>
                                     </div>
                                  );
@@ -1884,7 +2291,13 @@ const AuctionRoom = () => {
                               <div className="absolute left-6 sm:left-10 top-6 bottom-6 w-[1px] bg-white/5 pointer-events-none" />
 
                               <div className="space-y-3 sm:space-y-4 relative">
-                                 {[...messages.filter(m => (m.type === 'log' || m.type === 'sold_card' || m.type === 'system' || m.type === 'sold' || m.type === 'unsold') && !(m.text || '').includes('New bid:'))]
+                                 {[...messages.filter(m =>
+                                    (m.type === 'log' || m.type === 'sold_card' || m.type === 'system' || m.type === 'sold') &&
+                                    m.type !== 'unsold' &&
+                                    !(m.text || '').includes('New bid:') &&
+                                    !/\bUNSOLD\b/i.test(m.text || '') &&
+                                    !/went unsold/i.test(m.text || '')
+                                 )]
                                     .sort((a, b) => {
                                        const ta = typeof a.timestamp === 'number' ? a.timestamp : (a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0);
                                        const tb = typeof b.timestamp === 'number' ? b.timestamp : (b.timestamp?.toDate ? b.timestamp.toDate().getTime() : 0);
@@ -1927,9 +2340,6 @@ const AuctionRoom = () => {
                                        displayText = 'Auction paused by Admin';
                                     } else if (text.includes('RESUMED')) {
                                        displayText = 'Auction resumed by Admin';
-                                    } else if (text.endsWith('UNSOLD')) {
-                                       const pName = text.replace('UNSOLD', '').trim();
-                                       displayText = `${pName} went unsold`;
                                     } else if (text.includes('started')) {
                                        displayText = 'Auction started';
                                     }
@@ -1943,7 +2353,15 @@ const AuctionRoom = () => {
                                        >
                                           {/* Timeline tiny dot node */}
                                           <div className="relative z-10 flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 shrink-0">
-                                             <div className="w-1.5 h-1.5 rounded-full bg-white/20 group-hover:bg-white/40 transition-colors" />
+                                             <div
+                                                className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                                                   displayText.includes('placed a bid') || displayText.includes('increased the bid')
+                                                      ? 'bg-emerald-400'
+                                                      : displayText.includes('reached his bidding limit')
+                                                      ? 'bg-amber-400'
+                                                      : 'bg-white/25 group-hover:bg-white/45'
+                                                }`}
+                                             />
                                           </div>
 
                                           {/* Minimal Text content */}
@@ -1958,10 +2376,16 @@ const AuctionRoom = () => {
                                  })}
                               </div>
 
-                              {messages.filter(m => (m.type === 'log' || m.type === 'sold_card' || m.type === 'system' || m.type === 'sold' || m.type === 'unsold') && !(m.text || '').includes('New bid:')).length === 0 && (
+                              {messages.filter(m =>
+                                 (m.type === 'log' || m.type === 'sold_card' || m.type === 'system' || m.type === 'sold') &&
+                                 m.type !== 'unsold' &&
+                                 !(m.text || '').includes('New bid:') &&
+                                 !/\bUNSOLD\b/i.test(m.text || '') &&
+                                 !/went unsold/i.test(m.text || '')
+                              ).length === 0 && (
                                  <div className="h-full flex flex-col items-center justify-center py-10 opacity-30">
                                     <History size={24} className="text-gray-700 mb-2" />
-                                    <p className="text-[10px] compact:text-[9px] font-black text-gray-600 uppercase tracking-widest">No activity yet</p>
+                                    <p className="text-[10px] compact:text-[9px] font-black text-gray-600 uppercase tracking-widest">No players sold yet.</p>
                                  </div>
                               )}
                            </div>
@@ -2027,7 +2451,8 @@ const AuctionRoom = () => {
                         </div>
                         <button onClick={() => setShowPlayersOverlay(false)} className="w-10 h-10 bg-white/5 border border-white/10 rounded-xl flex items-center justify-center text-gray-400 hover:bg-white/10 hover:text-white transition-all cursor-pointer"><X size={20} /></button>
                      </div>
-                     <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-white/5 no-scrollbar snap-x snap-mandatory shrink-0">
+                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/5 shrink-0">
+                        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar snap-x snap-mandatory">
                         {['upcoming', 'sold', 'unsold', 'leaderboard'].map(tab => (
                            <button
                               key={tab}
@@ -2040,6 +2465,15 @@ const AuctionRoom = () => {
                               {tab}
                            </button>
                         ))}
+                        </div>
+                        <input
+                           type="search"
+                           value={searchQuery}
+                           onChange={(e) => setSearchQuery(e.target.value)}
+                           aria-label="Search roster players"
+                           placeholder="Search player or role..."
+                           className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400/50"
+                        />
                      </div>
                      <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 sm:pr-2 pb-12">
                         {filteredPlayers.length === 0 ? (
@@ -2124,9 +2558,17 @@ const AuctionRoom = () => {
          </AnimatePresence>
 
          <AnimatePresence>
+            {bidSuccess && (
+               <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="fixed top-[72px] right-4 pointer-events-none bg-emerald-950/90 backdrop-blur-md border border-emerald-500/50 px-4 py-2.5 rounded-2xl flex items-center gap-2.5 text-emerald-300 font-black z-[110] shadow-xl">
+                  <CheckCircle2 size={16} className="shrink-0" /><span className="text-xs md:text-sm whitespace-nowrap">{bidSuccess}</span>
+               </motion.div>
+            )}
+         </AnimatePresence>
+
+         <AnimatePresence>
             {error && (
-               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="fixed bottom-20 md:bottom-12 bg-red-500/20 border border-red-500/50 p-4 md:p-6 rounded-3xl flex items-center gap-4 text-red-500 font-black z-[110]">
-                  <AlertCircle size={16} /><span className="text-xs md:text-base">{error}</span>
+               <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="fixed top-[72px] right-4 pointer-events-none bg-red-950/90 backdrop-blur-md border border-red-500/50 px-4 py-3 rounded-2xl flex items-center gap-3 text-red-300 font-black z-[110] shadow-xl max-w-sm">
+                  <AlertCircle size={16} className="shrink-0" /><span className="text-xs md:text-sm">{error}</span>
                </motion.div>
             )}
          </AnimatePresence>
@@ -2324,7 +2766,7 @@ const AuctionRoom = () => {
                                  <div className={`w-12 h-12 rounded-2xl bg-white/5 border border-white/10 p-1.5 flex items-center justify-center`}>
                                     <img src={TEAMS.find(t => t.id === player.team)?.logo} alt="Player Team Logo" className="w-full h-full object-contain" />
                                  </div>
-                                 <div><h5 className="text-sm font-black uppercase flex items-center gap-2">{player.name}{player.isHost && <span className="px-1.5 py-0.5 bg-white/10 text-slate-300 border border-white/10 font-pixel text-[8px] rounded-md">HOST</span>}</h5><p className="text-[10px] font-bold text-gray-500 uppercase">{TEAMS.find(t => t.id === player.team)?.name || player.team || player.teamName}</p></div>
+                                 <div><h5 className="text-sm font-black uppercase flex items-center gap-2">{player.name}{player.isHost && <span className="px-1.5 py-0.5 bg-white/10 text-slate-300 border border-white/10 font-pixel text-[8px] rounded-md">HOST</span>}{player.isBot && <span className="px-1.5 py-0.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[8px] font-black rounded-md">AI BOT</span>}</h5><p className="text-[10px] font-bold text-gray-500 uppercase">{TEAMS.find(t => t.id === player.team)?.name || player.team || player.teamName}{player.isBot && player.personalityLabel ? ` • ${player.personalityLabel}` : ''}</p></div>
                               </div>
                               {!player.isHost && (
                                  <button onClick={async () => { if (window.confirm(`Are you sure you want to kick ${player.name}?`)) { try { await kickPlayer(id, player); } catch { setError('Failed to remove that manager. Please try again.'); setTimeout(() => setError(''), 3000); } } }} className="px-4 py-2 bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white rounded-xl text-[10px] font-black uppercase tracking-widest transition-all opacity-0 group-hover:opacity-100 cursor-pointer">Kick Player</button>
@@ -2428,6 +2870,11 @@ const AuctionRoom = () => {
             }}
             onCancel={() => !isEnding && setShowEndConfirm(false)}
          />
+
+         <HowAuctionWorksModal
+            isOpen={showHowItWorks}
+            onClose={() => setShowHowItWorks(false)}
+         />
       </div>
    );
 };
@@ -2459,7 +2906,12 @@ const SoldCard = ({ msg }) => {
    return (
       <div className="space-y-2 mb-4 sm:mb-6">
          <div ref={cardRef} className="relative w-full min-h-[400px] max-h-[480px] h-auto aspect-[4/5] rounded-2xl sm:rounded-[2rem] overflow-hidden bg-[#0c0d10] border border-white/10 shadow-2xl">
-            <div className={`absolute inset-0 opacity-20 bg-gradient-to-br ${team?.color.replace('bg-', 'from-')} to-black`} />
+            <div
+               className="absolute inset-0 opacity-25"
+               style={{
+                  backgroundImage: `linear-gradient(135deg, ${TEAM_THEME[team?.id]?.primary || '#2563eb'} 0%, #000000 100%)`,
+               }}
+            />
             <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.15)_1px,transparent_1px)] [background-size:12px_12px] opacity-20" />
 
             <div className="relative h-full flex flex-col p-4 sm:p-6 z-10 justify-between">
@@ -2470,7 +2922,10 @@ const SoldCard = ({ msg }) => {
                   <div className="text-right uppercase tracking-[0.15em] sm:tracking-[0.2em]">
                      <p className="text-[7px] sm:text-[8px] font-pixel text-slate-400 mb-0.5">IPL Auction</p>
                      <p className="text-[9px] sm:text-[10px] font-bold text-white/50 leading-none">Sold to</p>
-                     <p className="text-[11px] sm:text-[12px] font-black text-white">{msg.metadata.buyerName}</p>
+                     <p className="text-[11px] sm:text-[12px] font-black text-white">
+                        {msg.metadata.buyerName}
+                        {team?.id && msg.metadata.buyerName !== team.id ? ` (${team.id})` : ''}
+                     </p>
                   </div>
                </div>
 

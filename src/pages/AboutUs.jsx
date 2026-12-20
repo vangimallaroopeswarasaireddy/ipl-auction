@@ -84,9 +84,9 @@ const AboutUs = () => {
             <Home size={14} />
             <span>Home</span>
           </Link>
-          <ChevronRight size={14} className="text-gray-600" />
-          <span className="text-gray-500">Resources</span>
-          <ChevronRight size={14} className="text-gray-600" />
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
+          <span className="text-gray-400">Resources</span>
+          <ChevronRight size={14} className="text-gray-400" aria-hidden="true" />
           <span className="text-white">About Us</span>
         </div>
       </header>
@@ -113,12 +113,12 @@ const AboutUs = () => {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 max-w-3xl w-full pb-20">
+        <main id="main-content" className="flex-1 max-w-3xl w-full pb-20">
           <div className="mb-8 sm:mb-12 border-b border-white/10 pb-6 sm:pb-8">
             <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight mb-4">
               About IPL Auction
             </h1>
-            <p className="text-sm text-gray-500 mb-6">Last updated: December 2026 • Platform Philosophy</p>
+            <p className="text-sm text-gray-400 mb-6">Last updated: December 2026 • Platform Philosophy</p>
             <p className="text-base text-[#E5E5E5] leading-relaxed">
               IPL Auction is a multi-platform, real-time cricket auction simulation ecosystem built across Web, Android, and iOS to recreate the strategic tension, purse management, and live bidding dynamics of an IPL-style player auction.
             </p>
@@ -214,25 +214,25 @@ const AboutUs = () => {
             <section id="roster-rules" className="scroll-mt-24">
               <h2 className="text-xl font-semibold text-white mb-2">3. Purse & Roster Integrity</h2>
               <p className="text-sm text-gray-400 mb-6 leading-relaxed">
-                Accurate mathematical compliance with official BCCI regulations.
+                Modeled closely on real-world T20 franchise auction rules.
               </p>
 
               <div className="border border-white/10 rounded-md p-5 bg-white/[0.01]">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div className="p-3 rounded bg-white/[0.02] border border-white/5">
-                    <span className="font-mono text-[10px] text-gray-500 uppercase block mb-1">Salary Cap</span>
+                    <span className="font-mono text-[10px] text-gray-400 uppercase block mb-1">Salary Cap</span>
                     <span className="text-sm font-bold text-white block">₹120–130 Cr</span>
                     <span className="text-gray-400 text-[11px] mt-1 block">₹130 Cr Mini • ₹100 Cr Legends • ₹90 Cr / ₹60 Cr Sprints</span>
                   </div>
 
                   <div className="p-3 rounded bg-white/[0.02] border border-white/5">
-                    <span className="font-mono text-[10px] text-gray-500 uppercase block mb-1">Squad Range</span>
+                    <span className="font-mono text-[10px] text-gray-400 uppercase block mb-1">Squad Range</span>
                     <span className="text-sm font-bold text-white block">15 – 25 Players</span>
                     <span className="text-gray-400 text-[11px] mt-1 block">Hard ceiling of 8 overseas acquisitions in full formats</span>
                   </div>
 
                   <div className="p-3 rounded bg-white/[0.02] border border-white/5">
-                    <span className="font-mono text-[10px] text-gray-500 uppercase block mb-1">Paddle Increments</span>
+                    <span className="font-mono text-[10px] text-gray-400 uppercase block mb-1">Paddle Increments</span>
                     <span className="text-sm font-bold text-white block">+₹20L / +₹25L</span>
                     <span className="text-gray-400 text-[11px] mt-1 block">Dynamic tier upgrade once past ₹5.00 Cr</span>
                   </div>
@@ -303,7 +303,7 @@ const AboutUs = () => {
                 <p>
                   All franchise trademarks, team names, logos, player names, and associated likenesses remain the sole intellectual property of their respective rights holders.
                 </p>
-                <p className="text-gray-500 pt-1">
+                <p className="text-gray-400 pt-1">
                   Open-source Apache 2.0 Attribution: Based on the original CrickAuction codebase by Shaurya Upadhyay, customized, rebranded, and expanded for multi-platform Web, Android, and iOS play by Vangimalla Roopeswara Sai Reddy.
                 </p>
               </div>

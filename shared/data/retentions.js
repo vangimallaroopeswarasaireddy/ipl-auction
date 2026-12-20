@@ -2471,3 +2471,20 @@ export function getMiniAuctionPoolIndices(userReleasedPlayerIds = []) {
 
   return indices;
 }
+
+/**
+ * Builds a Map<playerId, { teamId, price }> from the 2027 franchise retention table.
+ */
+export function buildRetentionLookup(retentions = IPL_2027_RETENTIONS) {
+  const map = new Map();
+  Object.entries(retentions || {}).forEach(([teamId, info]) => {
+    const players = Array.isArray(info) ? info : info?.players || [];
+    players.forEach((entry) => {
+      const playerId = entry?.id || entry?.playerId;
+      if (playerId) {
+        map.set(playerId, { teamId, price: entry.price });
+      }
+    });
+  });
+  return map;
+}

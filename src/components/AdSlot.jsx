@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useOptionalConsent } from '../hooks/useCookieConsent';
 
 const DEFAULT_CLIENT_ID = '';
 const DEFAULT_LANDING_SLOT_1 = '';
@@ -35,6 +36,7 @@ const useAdSenseSlot = ({
   rootMargin = '0px',
   label = 'AdSlot',
 }) => {
+  const hasConsent = useOptionalConsent();
   const containerRef = useRef(null);
   const adRef = useRef(null);
   const pushedRef = useRef(false);
@@ -47,9 +49,10 @@ const useAdSenseSlot = ({
       setIsUnfilled(false);
     }, 0);
     return () => clearTimeout(resetTimer);
-  }, [slot, clientId, refreshKey]);
+  }, [slot, clientId, refreshKey, hasConsent]);
 
   useEffect(() => {
+    if (!hasConsent) return;
     const el = adRef.current;
     if (!el || isUnfilled) return;
 
@@ -64,10 +67,10 @@ const useAdSenseSlot = ({
     const observer = new MutationObserver(checkStatus);
     observer.observe(el, { attributes: true, attributeFilter: ['data-ad-status'] });
     return () => observer.disconnect();
-  }, [slot, clientId, refreshKey, isUnfilled]);
+  }, [slot, clientId, refreshKey, isUnfilled, hasConsent]);
 
   useEffect(() => {
-    if (!slot || !clientId || isUnfilled) return;
+    if (!hasConsent || !slot || !clientId || isUnfilled) return;
 
     ensureAdSenseScript(clientId);
 
@@ -126,10 +129,10 @@ const useAdSenseSlot = ({
       if (io) io.disconnect();
       if (ro) ro.disconnect();
     };
-  }, [slot, clientId, refreshKey, isUnfilled, rootMargin, label]);
+  }, [slot, clientId, refreshKey, isUnfilled, rootMargin, label, hasConsent]);
 
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (!autoRefresh || !hasConsent) return;
 
     const intervalMs = Math.max(30, refreshIntervalSec) * 1000;
     const interval = setInterval(() => {
@@ -143,9 +146,9 @@ const useAdSenseSlot = ({
     }, intervalMs);
 
     return () => clearInterval(interval);
-  }, [autoRefresh, refreshIntervalSec]);
+  }, [autoRefresh, refreshIntervalSec, hasConsent]);
 
-  return { containerRef, adRef, isUnfilled, refreshKey };
+  return { containerRef, adRef, isUnfilled, refreshKey, hasConsent };
 };
 
 export const SingleAdUnit = ({
@@ -155,7 +158,7 @@ export const SingleAdUnit = ({
   autoRefresh = false,
   refreshIntervalSec = 60
 }) => {
-  const { containerRef, adRef, isUnfilled, refreshKey } = useAdSenseSlot({
+  const { containerRef, adRef, isUnfilled, refreshKey, hasConsent } = useAdSenseSlot({
     slot,
     clientId,
     autoRefresh,
@@ -163,7 +166,7 @@ export const SingleAdUnit = ({
     label: 'AdSlot',
   });
 
-  if (!slot || !clientId || isUnfilled) return null;
+  if (!hasConsent || !slot || !clientId || isUnfilled) return null;
 
   return (
     <div
@@ -190,9 +193,10 @@ export const AuctionRoomAd = ({
   autoRefresh = true,
   refreshIntervalSec = 60
 }) => {
+  const hasConsent = useOptionalConsent();
   const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID || DEFAULT_CLIENT_ID;
 
-  if (!slot || !clientId) {
+  if (!hasConsent || !slot || !clientId) {
     return null;
   }
 
@@ -216,7 +220,7 @@ export const AuctionMobileBannerAd = ({
   refreshIntervalSec = 60
 }) => {
   const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID || DEFAULT_CLIENT_ID;
-  const { containerRef, adRef, isUnfilled, refreshKey } = useAdSenseSlot({
+  const { containerRef, adRef, isUnfilled, refreshKey, hasConsent } = useAdSenseSlot({
     slot,
     clientId,
     autoRefresh,
@@ -224,7 +228,7 @@ export const AuctionMobileBannerAd = ({
     label: 'AuctionMobileBannerAd',
   });
 
-  if (!slot || !clientId || isUnfilled) return null;
+  if (!hasConsent || !slot || !clientId || isUnfilled) return null;
 
   return (
     <div ref={containerRef} className={`w-full block sm:hidden overflow-hidden text-center ${className}`}>
@@ -251,7 +255,7 @@ export const AuctionSidebarActivityAd = ({
   refreshIntervalSec = 60
 }) => {
   const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID || DEFAULT_CLIENT_ID;
-  const { containerRef, adRef, isUnfilled, refreshKey } = useAdSenseSlot({
+  const { containerRef, adRef, isUnfilled, refreshKey, hasConsent } = useAdSenseSlot({
     slot,
     clientId,
     autoRefresh,
@@ -259,7 +263,7 @@ export const AuctionSidebarActivityAd = ({
     label: 'AuctionSidebarActivityAd',
   });
 
-  if (!slot || !clientId || isUnfilled) return null;
+  if (!hasConsent || !slot || !clientId || isUnfilled) return null;
 
   return (
     <div
@@ -267,7 +271,7 @@ export const AuctionSidebarActivityAd = ({
       className={`hidden md:flex w-full shrink-0 border-b border-white/10 bg-[#0c0d10]/95 backdrop-blur-md p-2 sm:p-2.5 overflow-hidden flex-col items-center ${className}`}
     >
       <div className="w-full flex items-center justify-between pb-1 mb-1 border-b border-white/5 px-0.5">
-        <span className="text-[8px] font-black uppercase tracking-[0.2em] text-gray-500">
+        <span className="text-[8px] font-black uppercase tracking-[0.2em] text-gray-400">
           Sponsored Link
         </span>
       </div>
@@ -294,7 +298,7 @@ export const AuctionTeamsInFeedAd = ({
   refreshIntervalSec = 60
 }) => {
   const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID || DEFAULT_CLIENT_ID;
-  const { containerRef, adRef, isUnfilled, refreshKey } = useAdSenseSlot({
+  const { containerRef, adRef, isUnfilled, refreshKey, hasConsent } = useAdSenseSlot({
     slot,
     clientId,
     autoRefresh,
@@ -302,12 +306,12 @@ export const AuctionTeamsInFeedAd = ({
     label: 'AuctionTeamsInFeedAd',
   });
 
-  if (!slot || !clientId || isUnfilled) return null;
+  if (!hasConsent || !slot || !clientId || isUnfilled) return null;
 
   return (
     <div ref={containerRef} className={`my-2 p-2 rounded-xl border border-white/10 bg-[#0e1015]/90 overflow-hidden ${className}`}>
       <div className="flex items-center justify-between pb-1 mb-1 border-b border-white/5 px-1">
-        <span className="text-[7.5px] font-black uppercase tracking-[0.25em] text-gray-500">
+        <span className="text-[7.5px] font-black uppercase tracking-[0.25em] text-gray-400">
           Sponsored
         </span>
       </div>
@@ -333,20 +337,20 @@ export const LandingDisplayBannerAd = ({
   label = 'Sponsored'
 }) => {
   const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID || DEFAULT_CLIENT_ID;
-  const { containerRef, adRef, isUnfilled } = useAdSenseSlot({
+  const { containerRef, adRef, isUnfilled, hasConsent } = useAdSenseSlot({
     slot,
     clientId,
     rootMargin: '250px 0px',
     label: 'LandingDisplayBannerAd',
   });
 
-  if (!slot || !clientId || isUnfilled) return null;
+  if (!hasConsent || !slot || !clientId || isUnfilled) return null;
 
   return (
     <section ref={containerRef} className={`relative z-10 w-full max-w-6xl mx-auto ${className}`} aria-label={label}>
       <div className="mb-3 flex items-center justify-center gap-3">
         <div className="h-px w-10 bg-white/10" />
-        <span className="text-[8px] font-black uppercase tracking-[0.35em] text-gray-500">{label}</span>
+        <span className="text-[8px] font-black uppercase tracking-[0.35em] text-gray-400">{label}</span>
         <div className="h-px w-10 bg-white/10" />
       </div>
 
@@ -381,20 +385,20 @@ export const AuctionSummaryInFeedAd = ({
   label = 'Sponsored'
 }) => {
   const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID || DEFAULT_CLIENT_ID;
-  const { containerRef, adRef, isUnfilled } = useAdSenseSlot({
+  const { containerRef, adRef, isUnfilled, hasConsent } = useAdSenseSlot({
     slot,
     clientId,
     rootMargin: '250px 0px',
     label: 'AuctionSummaryInFeedAd',
   });
 
-  if (!slot || !clientId || isUnfilled) return null;
+  if (!hasConsent || !slot || !clientId || isUnfilled) return null;
 
   return (
     <div ref={containerRef} className={`w-full max-w-5xl mx-auto my-3 sm:my-4 ${className}`}>
       <div className="mb-2 flex items-center justify-center gap-2">
         <div className="h-px w-8 bg-white/10" />
-        <span className="text-[7.5px] sm:text-[8px] font-black uppercase tracking-[0.3em] text-gray-500">{label}</span>
+        <span className="text-[7.5px] sm:text-[8px] font-black uppercase tracking-[0.3em] text-gray-400">{label}</span>
         <div className="h-px w-8 bg-white/10" />
       </div>
       <div className="w-full text-center overflow-hidden rounded-2xl border border-white/5 bg-white/[0.015] p-2.5 sm:p-4 min-h-[120px] flex items-center justify-center">
@@ -419,6 +423,7 @@ const AdSlot = ({
   className = '',
   label = 'Advertisement'
 }) => {
+  const hasConsent = useOptionalConsent();
   const clientId = import.meta.env.VITE_ADSENSE_CLIENT_ID || DEFAULT_CLIENT_ID;
 
   const activeSlots = (
@@ -427,7 +432,7 @@ const AdSlot = ({
       : [slot1, slot2]
   ).filter((s) => Boolean(s && clientId));
 
-  if (activeSlots.length === 0) {
+  if (!hasConsent || activeSlots.length === 0) {
     return null;
   }
 
@@ -442,7 +447,7 @@ const AdSlot = ({
     <section className={`relative z-10 w-full mx-auto ${className}`} aria-label={label}>
       <div className="mb-3 flex items-center justify-center gap-3">
         <div className="h-px w-10 bg-white/10" />
-        <span className="text-[8px] font-black uppercase tracking-[0.35em] text-gray-500">{label}</span>
+        <span className="text-[8px] font-black uppercase tracking-[0.35em] text-gray-400">{label}</span>
         <div className="h-px w-10 bg-white/10" />
       </div>
 

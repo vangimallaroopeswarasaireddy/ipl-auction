@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MessageSquarePlus, X, Send, Star, CheckCircle2, Loader2 } from 'lucide-react';
+import { Button } from 'glisse';
 import { apiFetch } from '../lib/backendClient';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -30,6 +31,15 @@ const FeedbackModal = () => {
     window.addEventListener('open-feedback-modal', handleOpen);
     return () => window.removeEventListener('open-feedback-modal', handleOpen);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKey = (e) => {
+      if (e.key === 'Escape' && !isSubmitting) handleClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  });
 
   // Show feedback button strictly on landing page only
   if (location.pathname !== '/') return null;
@@ -79,21 +89,20 @@ const FeedbackModal = () => {
 
   return (
     <>
-      {/* Floating Feedback FAB */}
-      <motion.button
-        id="feedback-fab-button"
-        onClick={() => setIsOpen(true)}
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: 1 }}
-        whileHover={{ scale: 1.05, y: -2 }}
-        whileTap={{ scale: 0.95 }}
-        className="fixed bottom-6 right-6 z-[90] flex items-center gap-2 bg-[#0a0a0a]/80 hover:bg-white/10 text-white px-3.5 py-2 rounded-full border border-white/10 hover:border-white/25 backdrop-blur-xl shadow-2xl transition-all duration-300 group cursor-pointer"
-      >
-        <MessageSquarePlus className="w-3.5 h-3.5 text-slate-300 group-hover:text-white" />
-        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-white/70 group-hover:text-white transition-colors duration-300">
-          Feedback
-        </span>
-      </motion.button>
+      {/* Floating Feedback FAB (Glisse Liquid Glass) */}
+      <div className="fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-[90]">
+        <Button
+          id="feedback-fab-button"
+          onClick={() => setIsOpen(true)}
+          aria-label="Send Feedback"
+          icon={<MessageSquarePlus size={15} />}
+          size="lg"
+        >
+          <span className="hidden sm:inline text-[11px] font-bold uppercase tracking-[0.14em]">
+            Feedback
+          </span>
+        </Button>
+      </div>
 
       {/* Modal */}
       <AnimatePresence>
@@ -110,6 +119,9 @@ const FeedbackModal = () => {
 
             {/* Card */}
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="feedback-modal-title"
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -122,18 +134,20 @@ const FeedbackModal = () => {
 
               {/* Close */}
               <button
+                type="button"
                 onClick={handleClose}
-                className="absolute top-5 right-5 z-10 text-gray-500 hover:text-white bg-white/5 hover:bg-white/10 p-1.5 rounded-full transition-all duration-200 cursor-pointer"
+                aria-label="Close feedback modal"
+                className="absolute top-5 right-5 z-10 text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 p-1.5 rounded-full transition-all duration-200 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
 
               {/* Header */}
               <div className="flex flex-col items-center text-center px-6 pt-7 pb-5 border-b border-white/5">
-                <h3 className="text-xs font-black uppercase tracking-[0.2em] text-white">
+                <h3 id="feedback-modal-title" className="text-xs font-black uppercase tracking-[0.2em] text-white">
                   Share Feedback
                 </h3>
-                <p className="text-[7.5px] font-black text-gray-500 uppercase tracking-widest mt-1">
+                <p className="text-[7.5px] font-black text-gray-400 uppercase tracking-widest mt-1">
                   Help make IPL Auction better
                 </p>
               </div>
@@ -258,29 +272,29 @@ const FeedbackModal = () => {
                               value={email}
                               onChange={(e) => setEmail(e.target.value)}
                               placeholder="your@email.com"
-                              className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-[10px] font-black normal-case tracking-normal placeholder:text-gray-700 focus:outline-none focus:border-white/30 transition-all"
+                              className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-[10px] font-black normal-case tracking-normal placeholder:text-gray-400 focus:outline-none focus:border-white/30 transition-all"
                             />
                           </div>
                         )}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
-                        <label className="block text-[7.5px] font-black text-gray-500 uppercase tracking-widest ml-1">
-                          Email <span className="text-gray-600 font-bold normal-case">(optional)</span>
+                        <label className="block text-[7.5px] font-black text-gray-400 uppercase tracking-widest ml-1">
+                          Email <span className="text-gray-400 font-bold normal-case">(optional)</span>
                         </label>
                         <input
                           type="email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="your@email.com"
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-[10px] font-black normal-case tracking-normal placeholder:text-gray-700 focus:outline-none focus:border-white/30 transition-all"
+                          className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-[10px] font-black normal-case tracking-normal placeholder:text-gray-400 focus:outline-none focus:border-white/30 transition-all"
                         />
                       </div>
                     )}
 
                     {/* Feedback Text */}
                     <div className="space-y-1.5">
-                      <label className="block text-[7.5px] font-black text-gray-500 uppercase tracking-widest ml-1">
+                      <label className="block text-[7.5px] font-black text-gray-400 uppercase tracking-widest ml-1">
                         Message <span className="text-slate-300">*</span>
                       </label>
                       <textarea
@@ -289,7 +303,7 @@ const FeedbackModal = () => {
                         value={feedbackText}
                         onChange={(e) => setFeedbackText(e.target.value)}
                         placeholder="Bugs, ideas, improvements..."
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-[10px] font-black uppercase tracking-widest placeholder:text-gray-700 placeholder:normal-case placeholder:tracking-normal focus:outline-none focus:border-white/30 transition-all resize-none"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-[10px] font-black uppercase tracking-widest placeholder:text-gray-400 placeholder:normal-case placeholder:tracking-normal focus:outline-none focus:border-white/30 transition-all resize-none"
                       />
                     </div>
 

@@ -32,19 +32,24 @@ IPL Auction is an educational and fan-made multiplayer cricket auction simulatio
 
 ## 5. Third-Party Services
 - **Self-Hosted / Operator Infrastructure:** Primary backend API, WebSockets, and PostgreSQL database operate under the platform operator's hosting account.
+- **Google Sign-In (`accounts.google.com`):** Web login loads Google Identity Services and verifies ID tokens server-side with `google-auth-library`.
+- **Google Fonts (`fonts.googleapis.com`):** Open-source interface webfonts (`Inter`, `Geist Pixel`).
+- **Wikimedia Commons (`commons.wikimedia.org`):** Player portrait photography (local SVG initials fallback when unavailable).
+- **GitHub API (`api.github.com`):** Public repository star count in the navbar.
+- **Giphy API (`api.giphy.com`, Optional):** Room chat GIF search only when `VITE_GIPHY_API_KEY` is configured.
 - **Notification Delivery (Mobile Opt-In):** Expo Push Notification service when push tokens are active.
-- **Optional Advertising (Web, Only When Configured):** If Google AdSense environment variables (`VITE_ADSENSE_CLIENT` / slots) are enabled at build time, Google may use cookies/identifiers subject to Google's privacy terms and the on-site Cookie Consent prompt. Core auction simulation never sells user lists or shares private email addresses with advertisers.
+- **Cloudflare Web Analytics & Google AdSense (Optional, Consent-Gated):** Loaded only when operator env vars are configured **and** the user clicks **Accept** in the Cookie & Privacy banner.
 
 ## 6. Data Retention
-- Registered accounts, profiles, and room histories persist until you delete your account or an inactive session expires.
-- Revoked/expired refresh tokens and password-reset tokens are bounded by expiry and maintenance cleanup schedules (`docs/DATABASE_MAINTENANCE.md`).
+- Registered accounts, profiles, feedback, and auction records persist in PostgreSQL until deleted; there is no automatic account purge timer configured today.
+- Access tokens, refresh tokens, and password-reset codes expire according to server configuration (short-lived JWTs, configured refresh TTL, 15-minute reset tokens) and maintenance cleanup (`docs/DATABASE_MAINTENANCE.md`).
 - Security audit entries retain minimal non-PII event metadata after account deletion (`actor_user_id` nulled).
 
 ## 7. Self-Service Account & Data Deletion (GDPR & Mobile Store Compliance)
 You can permanently delete your account immediately without emailing support:
-- **Web:** Sign in -> **Manager Profile (`/profile#danger-zone`)** -> **Delete My Account** (enter current password, or type `DELETE` for guest accounts).
+- **Web:** Sign in -> **Manager Profile (`/profile#danger-zone`)** -> **Delete My Account** (enter current password if set, or type `DELETE` for Google-only and guest accounts).
 - **Android / iOS:** Open **Profile & Settings** tab -> **Danger Zone • Account Deletion** -> **Delete My Account**.
-- **What Happens (`DELETE /api/users/me`):** Inside an atomic PostgreSQL transaction, the backend verifies your password/confirmation, deletes your `users` row, `user_profiles`, `user_roles`, `refresh_tokens`, `password_reset_tokens`, `notifications`, and `push_tokens`, and anonymizes `feedbacks`, `auction_participants`, and `audit_logs` links.
+- **What Happens (`DELETE /api/users/me`):** Inside an atomic PostgreSQL transaction, the backend verifies your password/confirmation, deletes your `users` row, `user_profiles`, `user_roles`, `refresh_tokens`, `password_reset_tokens`, `notifications`, and `push_tokens`, and anonymizes `feedbacks`, `auction_participants`, `bids`, `auction_messages`, and `audit_logs` links/names. *Known schema note:* rooms where the user is `host_user_id` currently cascade-delete until an approved migration changes that FK to `ON DELETE SET NULL`.
 - Alternatively, send a deletion request via [`/support`](../src/pages/SupportPage.jsx) or email `contact@iplauctionlive.com`.
 
 ## 8. Children's Privacy

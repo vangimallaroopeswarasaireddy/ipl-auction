@@ -1,30 +1,31 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate, Link, useParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Lock, LogIn, ShieldAlert, LogOut, Sun, Moon } from 'lucide-react';
+import { Glass, Button, Input } from 'glisse';
 import { useAuth, formatAuthError } from '../contexts/AuthContext';
-import { useQuota } from '../contexts/QuotaContext';
-import { isUserAdmin } from '../lib/adminAuth';
-import { apiFetch } from '../lib/backendClient';
-import { fetchAdminAuctions, deleteAuctionRecord } from '../lib/directoryApi';
-import {
-  RefreshCw,
-  Lock,
-  LogIn,
-  ShieldAlert,
-  LogOut,
-} from 'lucide-react';
-import { motion } from 'framer-motion';
-import Footer from '../components/Footer';
-import PageBackground from '../components/PageBackground';
+import { useTheme } from '../contexts/ThemeContext';
 import useDocumentTitle from '../hooks/useDocumentTitle';
-import { IPL_PLAYERS } from '../data/players';
+import { adminApi, hasAdminPanelAccess } from '../lib/adminApi';
+import '../components/admin/AdminGlisseTheme.css';
 
-// Admin Components
-import OverviewTab from '../components/admin/OverviewTab';
+import AdminSidebarLayout, { ADMIN_NAV_ITEMS } from '../components/admin/AdminSidebarLayout';
+import AdminDashboardView from '../components/admin/AdminDashboardView';
+import AnalyticsView from '../components/admin/AnalyticsView';
+import PlayerManagementView from '../components/admin/PlayerManagementView';
+import TeamManagementView from '../components/admin/TeamManagementView';
+import UserManagementView from '../components/admin/UserManagementView';
+import AuctionsRoomsView from '../components/admin/AuctionsRoomsView';
+import AiBotsView from '../components/admin/AiBotsView';
+import {
+  NotificationsAdminView,
+  ReportsExportView,
+  AuditLogsView,
+  SystemHealthView,
+  PermissionsMatrixView,
+  SettingsAdminView,
+} from '../components/admin/OperationsViews';
 import FeedbacksTab from '../components/admin/FeedbacksTab';
-import AuctionsTab from '../components/admin/AuctionsTab';
-import PlayersTab from '../components/admin/PlayersTab';
 import DeleteConfirmModal from '../components/admin/DeleteConfirmModal';
-import PlayerDetailModal from '../components/admin/PlayerDetailModal';
 
 const CATEGORIES = [
   { id: 'all', label: 'All Categories' },
@@ -39,446 +40,127 @@ const WORKFLOW_STATUSES = [
   { id: 'new', label: 'New' },
   { id: 'in_progress', label: 'In Progress' },
   { id: 'resolved', label: 'Resolved' },
-  { id: 'starred', label: 'Starred ★' },
+  { id: 'starred', label: 'Starred' },
 ];
 
+const VALID_TABS = new Set(ADMIN_NAV_ITEMS.map((i) => i.id));
 const FEEDBACKS_PER_PAGE = 8;
-const AUCTIONS_PER_PAGE = 8;
-
-// ─── Admin Dashboard Cache (5-minute TTL to reduce Firestore & Supabase load) ───
-const ADMIN_CACHE_KEY = 'ipl_auction_admin_cache';
-const ADMIN_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-
-const getCachedAdminData = () => {
-  try {
-    const raw = sessionStorage.getItem(ADMIN_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.timestamp) return null;
-    if (Date.now() - parsed.timestamp > ADMIN_CACHE_TTL) {
-      sessionStorage.removeItem(ADMIN_CACHE_KEY);
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-};
-
-const setCachedAdminData = (payload) => {
-  try {
-    sessionStorage.setItem(
-      ADMIN_CACHE_KEY,
-      JSON.stringify({ ...payload, timestamp: payload.timestamp || Date.now() })
-    );
-  } catch (e) {
-    console.warn('[admin] Failed to save session cache:', e);
-  }
-};
-
-const getRatingBadgeStyle = (rating = 0) => {
-  if (rating >= 75) {
-    return 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.12)]';
-  }
-  return 'bg-slate-500/10 border-slate-500/20 text-slate-400';
-};
-
-const getRoleBadgeStyle = (role) => {
-  switch (role) {
-    case 'Batter':
-    case 'Batsman':
-      return 'bg-blue-500/10 text-blue-400 border-blue-500/20';
-    case 'Bowler':
-      return 'bg-rose-500/10 text-rose-400 border-rose-500/20';
-    case 'All-Rounder':
-      return 'bg-purple-500/10 text-purple-400 border-purple-500/20';
-    case 'Wicket-Keeper':
-      return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
-    default:
-      return 'bg-gray-500/10 text-gray-400 border-gray-500/20';
-  }
-};
 
 const getFeedbackCategoryStyle = (category = 'general') => {
-  switch (category?.toLowerCase()) {
-    case 'bug':
-      return {
-        badge: 'bg-rose-500/10 text-rose-400 border-rose-500/20',
-        dot: 'bg-rose-400',
-        label: 'Bug Report'
-      };
-    case 'feature':
-      return {
-        badge: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
-        dot: 'bg-sky-400',
-        label: 'Feature'
-      };
-    case 'ui':
-      return {
-        badge: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
-        dot: 'bg-purple-400',
-        label: 'UI / UX'
-      };
-    default:
-      return {
-        badge: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
-        dot: 'bg-amber-400',
-        label: 'General'
-      };
+  switch (String(category).toLowerCase()) {
+    case 'bug': return { badge: 'bg-rose-500/10 text-rose-400 border-rose-500/20', dot: 'bg-rose-400', label: 'Bug Report' };
+    case 'feature': return { badge: 'bg-sky-500/10 text-sky-400 border-sky-500/20', dot: 'bg-sky-400', label: 'Feature' };
+    case 'ui': return { badge: 'bg-purple-500/10 text-purple-400 border-purple-500/20', dot: 'bg-purple-400', label: 'UI / UX' };
+    default: return { badge: 'bg-amber-500/10 text-amber-400 border-amber-500/20', dot: 'bg-amber-400', label: 'General' };
   }
 };
 
 const getFeedbackStatusStyle = (status = 'new') => {
-  switch (status?.toLowerCase()) {
-    case 'resolved':
-      return 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400';
-    case 'in_progress':
-      return 'bg-amber-500/10 border-amber-500/25 text-amber-400';
-    default:
-      return 'bg-blue-500/10 border-blue-500/25 text-blue-400';
+  switch (String(status).toLowerCase()) {
+    case 'resolved': return 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400';
+    case 'in_progress': return 'bg-amber-500/10 border-amber-500/25 text-amber-400';
+    default: return 'bg-blue-500/10 border-blue-500/25 text-blue-400';
   }
 };
 
-const getPlayerKeyStats = (player) => {
-  const s = player.stats || {};
-  const role = player.role;
-
-  if (role === 'Bowler') {
-    return [
-      { label: 'Wkts', value: s.wickets ?? '—', accent: 'text-rose-400' },
-      { label: 'Econ', value: s.econ ?? '—', accent: 'text-white' },
-      { label: 'Avg', value: s.avg ?? '—', accent: 'text-white' },
-      { label: 'BBI', value: s.bb ?? '—', accent: 'text-white' },
-    ];
-  }
-
-  if (role === 'All-Rounder') {
-    return [
-      { label: 'Runs', value: s.runs ?? '—', accent: 'text-blue-400' },
-      { label: 'SR', value: s.sr ?? '—', accent: 'text-white' },
-      { label: 'Wkts', value: s.wickets ?? '—', accent: 'text-rose-400' },
-      { label: 'Econ', value: s.econ ?? '—', accent: 'text-white' },
-    ];
-  }
-
-  return [
-    { label: 'Runs', value: s.runs ?? '—', accent: 'text-blue-400' },
-    { label: 'Avg', value: s.avg ?? '—', accent: 'text-white' },
-    { label: 'SR', value: s.sr ?? '—', accent: 'text-amber-300' },
-    { label: 'HS', value: s.hs ?? '—', accent: 'text-white' },
-  ];
-};
-
-const AdminPanel = () => {
-  useDocumentTitle('Admin Control Hub | IPL Auction', 'Administrative management panel.', true);
+export default function AdminPanel() {
+  useDocumentTitle('Admin Console | IPL Auction', 'IPL Auction Administration Platform.', true);
   const navigate = useNavigate();
+  const { tab: routeTab } = useParams();
   const { user, loginWithEmail, logout } = useAuth();
-  const { handleFirebaseError } = useQuota();
+  const { isDark, toggleTheme } = useTheme();
 
-  const adminEmail = import.meta.env.VITE_ADMIN_EMAIL;
-  const isAdmin = useMemo(
-    () =>
-      Boolean(
-        user?.roles?.includes('admin') ||
-          user?.roles?.includes('moderator') ||
-          isUserAdmin(user, adminEmail)
-      ),
-    [user, adminEmail]
-  );
+  const adminEmailEnv = import.meta.env.VITE_ADMIN_EMAIL;
+  const isAdmin = useMemo(() => hasAdminPanelAccess(user, adminEmailEnv), [user, adminEmailEnv]);
+
+  const activeTab = useMemo(() => {
+    if (!routeTab || routeTab === 'overview' || routeTab === 'login') return 'dashboard';
+    return VALID_TABS.has(routeTab) ? routeTab : 'dashboard';
+  }, [routeTab]);
+
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const [toast, setToast] = useState('');
   const [adminEmailInput, setAdminEmailInput] = useState('');
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [adminLoginError, setAdminLoginError] = useState('');
   const [isAdminSigningIn, setIsAdminSigningIn] = useState(false);
 
-  // Data states
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState(null);
-  const [lastUpdated, setLastUpdated] = useState(null);
-  const [isFromCache, setIsFromCache] = useState(false);
-
-  // Firestore Data
+  // Feedbacks tab state (real PostgreSQL persistence including adminNote & isStarred)
   const [feedbacks, setFeedbacks] = useState([]);
-  const [firestoreAuctionsCount, setFirestoreAuctionsCount] = useState(0);
-
-  // Postgres Directory & Analytics Data
-  const [supabaseAuctions, setSupabaseAuctions] = useState([]);
-  const [supabaseTotalAuctionsCount, setSupabaseTotalAuctionsCount] = useState(0);
-  const [supabaseActiveCount, setSupabaseActiveCount] = useState(0);
-  const [supabaseCompletedCount, setSupabaseCompletedCount] = useState(0);
-  const [adminOverview, setAdminOverview] = useState(null);
-
-  // Filters & Tabs
-  const { tab } = useParams();
-  const activeTab = useMemo(() => {
-    const validTabs = ['overview', 'feedbacks', 'auctions', 'players'];
-    if (tab && validTabs.includes(tab.toLowerCase())) {
-      return tab.toLowerCase();
-    }
-    return 'overview';
-  }, [tab]);
-
+  const [fbLoading, setFbLoading] = useState(false);
+  const [fbError, setFbError] = useState('');
   const [feedbackSearch, setFeedbackSearch] = useState('');
   const [feedbackCategory, setFeedbackCategory] = useState('all');
-  const [feedbackStarFilter, setFeedbackStarFilter] = useState(0);
   const [feedbackStatusFilter, setFeedbackStatusFilter] = useState('all');
+  const [feedbackStarFilter, setFeedbackStarFilter] = useState(0);
   const [feedbackPage, setFeedbackPage] = useState(1);
+  const [expandedFeedbackIds, setExpandedFeedbackIds] = useState(() => new Set());
   const [savingNoteId, setSavingNoteId] = useState(null);
-  const [expandedFeedbackIds, setExpandedFeedbackIds] = useState(new Set());
-
-  const [auctionSearch, setAuctionSearch] = useState('');
-  const [auctionStatusFilter, setAuctionStatusFilter] = useState('all');
-  const [auctionPage, setAuctionPage] = useState(1);
-
-  const [playerSearch, setPlayerSearch] = useState('');
-  const [playerRoleFilter, setPlayerRoleFilter] = useState('all');
-  const [playerSortBy, setPlayerSortBy] = useState('default');
-  const [playerPage, setPlayerPage] = useState(1);
-  const [selectedPlayer, setSelectedPlayer] = useState(null);
-
-  // Modal / Action states
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [actionSuccess, setActionSuccess] = useState(null);
 
-  // Reset pagination on filter changes
-  useEffect(() => {
-    setFeedbackPage(1);
-  }, [feedbackSearch, feedbackCategory, feedbackStarFilter, feedbackStatusFilter]);
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
+  }, []);
 
-  useEffect(() => {
-    setAuctionPage(1);
-  }, [auctionSearch, auctionStatusFilter]);
-
-  useEffect(() => {
-    setPlayerPage(1);
-  }, [playerSearch, playerRoleFilter, playerSortBy]);
-
-  // Fetch all admin data (with 5-minute session cache to prevent database load)
-  const fetchData = useCallback(async (showRefreshingSpinner = false) => {
-    // If not a manual refresh, use cached data if fresh (<= 5 min)
-    if (!showRefreshingSpinner) {
-      const cached = getCachedAdminData();
-      if (cached) {
-        setFeedbacks(cached.feedbacks || []);
-        setFirestoreAuctionsCount(cached.firestoreAuctionsCount || 0);
-        setSupabaseAuctions(cached.supabaseAuctions || []);
-        setSupabaseTotalAuctionsCount(cached.supabaseTotalAuctionsCount || 0);
-        setSupabaseActiveCount(cached.supabaseActiveCount || 0);
-        setSupabaseCompletedCount(cached.supabaseCompletedCount || 0);
-        setAdminOverview(cached.adminOverview || null);
-        setLastUpdated(new Date(cached.timestamp));
-        setIsFromCache(true);
-        setLoading(false);
-        return;
-      }
-    }
-
-    if (showRefreshingSpinner) setRefreshing(true);
-    else setLoading(true);
-    setIsFromCache(false);
-    setError(null);
-
+  const loadFeedbacks = useCallback(async () => {
+    if (!isAdmin) return;
+    setFbLoading(true);
+    setFbError('');
     try {
-      const [fbRes, sbRes, overviewRes] = await Promise.all([
-        apiFetch('/api/admin/feedbacks').catch(() => ({ data: [] })),
-        fetchAdminAuctions().catch(() => ({
-          auctions: [],
-          totalCount: 0,
-          activeCount: 0,
-          completedCount: 0,
-        })),
-        apiFetch('/api/admin/overview').catch(() => null),
-      ]);
-
-      const normalizedFeedbacks = (fbRes?.data || []).map((f) => ({
-        ...f,
-        userName: f.user_name || f.userName || 'Manager',
-        feedback: f.message || f.feedback || '',
-        createdAt: f.created_at || f.createdAt,
-        rating: Math.max(1, Number(f.rating) || 1),
-      }));
-
-      setFeedbacks(normalizedFeedbacks);
-      setFirestoreAuctionsCount(sbRes.totalCount || 0);
-
-      setSupabaseAuctions(sbRes.auctions || []);
-      setSupabaseTotalAuctionsCount(sbRes.totalCount || 0);
-      setSupabaseActiveCount(sbRes.activeCount || 0);
-      setSupabaseCompletedCount(sbRes.completedCount || 0);
-      setAdminOverview(overviewRes || null);
-
-      const now = new Date();
-      setLastUpdated(now);
-
-      setCachedAdminData({
-        feedbacks: normalizedFeedbacks,
-        firestoreAuctionsCount: sbRes.totalCount || 0,
-        supabaseAuctions: sbRes.auctions || [],
-        supabaseTotalAuctionsCount: sbRes.totalCount || 0,
-        supabaseActiveCount: sbRes.activeCount || 0,
-        supabaseCompletedCount: sbRes.completedCount || 0,
-        adminOverview: overviewRes || null,
-        timestamp: now.getTime(),
-      });
+      const res = await adminApi.listFeedbacks();
+      setFeedbacks(
+        (res.data || []).map((f) => ({
+          ...f,
+          userName: f.user_name || f.userName || 'Anonymous',
+          feedback: f.feedback || f.message || '',
+          createdAt: f.createdAt || f.created_at || null,
+          adminNote: f.admin_note ?? f.adminNote ?? '',
+          isStarred: Boolean(f.is_starred ?? f.isStarred),
+        }))
+      );
     } catch (err) {
-      console.error('Error fetching admin data:', err);
-      handleFirebaseError(err);
-      setError('Failed to load dashboard data. Please check connection and permissions.');
+      setFbError(err?.message || 'Failed to load feedbacks.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      setFbLoading(false);
     }
-  }, [handleFirebaseError]);
+  }, [isAdmin]);
 
   useEffect(() => {
-    if (isAdmin) {
-      fetchData();
+    if (isAdmin && activeTab === 'feedbacks') {
+      void loadFeedbacks();
     }
-  }, [isAdmin, fetchData]);
+  }, [isAdmin, activeTab, refreshNonce, loadFeedbacks]);
 
-  // Derived Stats
-  const stats = useMemo(() => {
-    const totalFeedbacks = feedbacks.length;
+  const handleSelectTab = (nextTab) => {
+    navigate(nextTab === 'dashboard' ? '/admin/dashboard' : `/admin/${nextTab}`);
+  };
 
-    // Accurately parse ratings (handling numbers, numeric strings, and alternatives like stars)
-    const validRatings = feedbacks
-      .map((f) => {
-        const val = f.rating !== undefined && f.rating !== null ? f.rating : f.stars;
-        const num = Number(val);
-        return !isNaN(num) && num > 0 ? num : null;
-      })
-      .filter((r) => r !== null);
-
-    const ratedCount = validRatings.length;
-    const avgRating =
-      ratedCount > 0
-        ? (validRatings.reduce((sum, r) => sum + r, 0) / ratedCount).toFixed(1)
-        : '0.0';
-
-    const starCounts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-    feedbacks.forEach((f) => {
-      const val = f.rating !== undefined && f.rating !== null ? f.rating : f.stars;
-      const num = Number(val);
-      if (!isNaN(num) && num > 0) {
-        const rounded = Math.min(5, Math.max(1, Math.round(num)));
-        if (starCounts[rounded] !== undefined) {
-          starCounts[rounded]++;
-        }
-      }
-    });
-
-    const categoryCounts = { general: 0, bug: 0, feature: 0, ui: 0 };
-    feedbacks.forEach((f) => {
-      const c = (f.category || 'general').toLowerCase();
-      if (categoryCounts[c] !== undefined) categoryCounts[c]++;
-      else categoryCounts.general++;
-    });
-
-    return {
-      totalFeedbacks,
-      ratedCount,
-      avgRating,
-      starCounts,
-      categoryCounts,
-      totalFirestoreAuctions: firestoreAuctionsCount,
-      totalSupabaseAuctions: supabaseTotalAuctionsCount || supabaseAuctions.length,
-      activeSbAuctions: supabaseActiveCount,
-      completedSbAuctions: supabaseCompletedCount,
-      overview: adminOverview,
-    };
-  }, [feedbacks, firestoreAuctionsCount, supabaseAuctions.length, supabaseTotalAuctionsCount, supabaseActiveCount, supabaseCompletedCount, adminOverview]);
-
-  // Filtered Feedbacks
-  const filteredFeedbacks = useMemo(() => {
-    return feedbacks.filter((f) => {
-      const matchesSearch =
-        !feedbackSearch.trim() ||
-        (f.email && f.email.toLowerCase().includes(feedbackSearch.toLowerCase())) ||
-        (f.feedback && f.feedback.toLowerCase().includes(feedbackSearch.toLowerCase())) ||
-        (f.adminNote && f.adminNote.toLowerCase().includes(feedbackSearch.toLowerCase()));
-
-      const matchesCategory = feedbackCategory === 'all' || f.category === feedbackCategory;
-
-      const matchesStar =
-        feedbackStarFilter === 0 || Math.round(Number(f.rating) || 0) === feedbackStarFilter;
-
-      const matchesWorkflowStatus =
-        feedbackStatusFilter === 'all'
-          ? true
-          : feedbackStatusFilter === 'starred'
-            ? Boolean(f.isStarred)
-            : (f.status || 'new') === feedbackStatusFilter;
-
-      return matchesSearch && matchesCategory && matchesStar && matchesWorkflowStatus;
-    });
-  }, [feedbacks, feedbackSearch, feedbackCategory, feedbackStarFilter, feedbackStatusFilter]);
-
-  // Paginated Feedbacks
-  const totalFeedbackPages = Math.max(1, Math.ceil(filteredFeedbacks.length / FEEDBACKS_PER_PAGE));
-  const paginatedFeedbacks = useMemo(() => {
-    const start = (feedbackPage - 1) * FEEDBACKS_PER_PAGE;
-    return filteredFeedbacks.slice(start, start + FEEDBACKS_PER_PAGE);
-  }, [filteredFeedbacks, feedbackPage]);
-
-  useEffect(() => {
-    if (feedbackPage > totalFeedbackPages && totalFeedbackPages > 0) {
-      setFeedbackPage(totalFeedbackPages);
-    }
-  }, [totalFeedbackPages, feedbackPage]);
-
-  // Filtered Supabase Auctions
-  const filteredAuctions = useMemo(() => {
-    return supabaseAuctions.filter((a) => {
-      const matchesSearch =
-        !auctionSearch.trim() ||
-        (a.title && a.title.toLowerCase().includes(auctionSearch.toLowerCase())) ||
-        (a.room_code && a.room_code.toLowerCase().includes(auctionSearch.toLowerCase())) ||
-        (a.id && a.id.toLowerCase().includes(auctionSearch.toLowerCase()));
-
-      const matchesStatus =
-        auctionStatusFilter === 'all' || (a.status || 'active') === auctionStatusFilter;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [supabaseAuctions, auctionSearch, auctionStatusFilter]);
-
-  // Paginated Auctions
-  const totalAuctionPages = Math.max(1, Math.ceil(filteredAuctions.length / AUCTIONS_PER_PAGE));
-  const paginatedAuctions = useMemo(() => {
-    const start = (auctionPage - 1) * AUCTIONS_PER_PAGE;
-    return filteredAuctions.slice(start, start + AUCTIONS_PER_PAGE);
-  }, [filteredAuctions, auctionPage]);
-
-  useEffect(() => {
-    if (auctionPage > totalAuctionPages && totalAuctionPages > 0) {
-      setAuctionPage(totalAuctionPages);
-    }
-  }, [totalAuctionPages, auctionPage]);
-
-  // Feedback Workflow Update Handler
-  const handleUpdateFeedback = async (id, updateFields) => {
+  const handleUpdateFeedback = async (id, patch) => {
     setSavingNoteId(id);
+    setFbError('');
     try {
-      if (updateFields.status) {
-        await apiFetch(`/api/admin/feedbacks/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ status: updateFields.status }),
-        });
-      }
-      setFeedbacks((prev) => {
-        const next = prev.map((item) => (item.id === id ? { ...item, ...updateFields } : item));
-        const cached = getCachedAdminData();
-        if (cached) {
-          setCachedAdminData({ ...cached, feedbacks: next });
-        }
-        return next;
-      });
-      setActionSuccess('Feedback updated successfully.');
-      setTimeout(() => setActionSuccess(null), 2000);
+      const res = await adminApi.updateFeedback(id, patch);
+      const updated = res.data;
+      setFeedbacks((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                ...updated,
+                userName: updated.user_name || updated.userName || item.userName || 'Anonymous',
+                feedback: updated.feedback || updated.message || item.feedback || '',
+                createdAt: updated.createdAt || updated.created_at || item.createdAt || null,
+                adminNote: updated.admin_note ?? updated.adminNote ?? '',
+                isStarred: Boolean(updated.is_starred ?? updated.isStarred),
+              }
+            : item
+        )
+      );
+      showToast('Feedback updated in PostgreSQL.');
     } catch (err) {
-      console.warn('Error updating feedback:', err);
-      setError('Failed to update feedback entry.');
+      setFbError(err?.message || 'Failed to update feedback.');
     } finally {
       setSavingNoteId(null);
     }
@@ -486,398 +168,236 @@ const AdminPanel = () => {
 
   const handleDeleteFeedback = async (id) => {
     setIsDeleting(true);
+    setFbError('');
     try {
-      await apiFetch(`/api/admin/feedbacks/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-      }).catch(() => {});
-      setFeedbacks((prev) => {
-        const next = prev.filter((item) => item.id !== id);
-        const cached = getCachedAdminData();
-        if (cached) {
-          setCachedAdminData({ ...cached, feedbacks: next });
-        }
-        return next;
-      });
-      setActionSuccess('Feedback entry removed.');
-      setTimeout(() => setActionSuccess(null), 3000);
+      await adminApi.deleteFeedback(id);
+      setFeedbacks((prev) => prev.filter((f) => f.id !== id));
+      showToast('Feedback entry removed.');
     } catch (err) {
-      console.error('[admin] Failed to delete feedback entry', err);
-      setError('Failed to delete feedback entry.');
+      setFbError(err?.message || 'Failed to delete feedback entry.');
     } finally {
       setIsDeleting(false);
       setDeleteTarget(null);
     }
   };
 
-  const handleDeleteAuction = async (id) => {
-    setIsDeleting(true);
-    try {
-      const { error: dErr } = await deleteAuctionRecord(id);
-      if (dErr) throw dErr;
-
-      setSupabaseAuctions((prev) => {
-        const next = prev.filter((item) => item.id !== id);
-        const cached = getCachedAdminData();
-        if (cached) {
-          setCachedAdminData({
-            ...cached,
-            supabaseAuctions: next,
-            supabaseTotalAuctionsCount: Math.max(0, (cached.supabaseTotalAuctionsCount || 1) - 1),
-          });
-        }
-        return next;
-      });
-      setActionSuccess('Auction room deleted from database.');
-      setTimeout(() => setActionSuccess(null), 3000);
-    } catch (err) {
-      console.error('[admin] Failed to delete auction room', err);
-      setError('Failed to delete auction room.');
-    } finally {
-      setIsDeleting(false);
-      setDeleteTarget(null);
+  const filteredFeedbacks = useMemo(() => {
+    let list = [...feedbacks];
+    if (feedbackSearch.trim()) {
+      const q = feedbackSearch.toLowerCase();
+      list = list.filter(
+        (f) =>
+          String(f.feedback || f.message || '').toLowerCase().includes(q) ||
+          String(f.userName || '').toLowerCase().includes(q) ||
+          String(f.email || '').toLowerCase().includes(q) ||
+          String(f.adminNote || '').toLowerCase().includes(q)
+      );
     }
-  };
-
-  const executeDelete = () => {
-    if (!deleteTarget) return;
-    if (deleteTarget.type === 'feedback') handleDeleteFeedback(deleteTarget.id);
-    else if (deleteTarget.type === 'auction') handleDeleteAuction(deleteTarget.id);
-  };
-
-  const formatDate = (ts) => {
-    if (!ts) return 'N/A';
-    try {
-      if (ts.toDate) return ts.toDate().toLocaleString();
-      if (ts.seconds) return new Date(ts.seconds * 1000).toLocaleString();
-      return new Date(ts).toLocaleString();
-    } catch {
-      // Unknown timestamp shape; show a stable string fallback.
-      return String(ts);
+    if (feedbackCategory !== 'all') {
+      list = list.filter((f) => String(f.category || '').toLowerCase() === feedbackCategory);
     }
-  };
+    if (feedbackStatusFilter === 'starred') {
+      list = list.filter((f) => f.isStarred);
+    } else if (feedbackStatusFilter !== 'all') {
+      list = list.filter((f) => f.status === feedbackStatusFilter);
+    }
+    if (feedbackStarFilter > 0) {
+      list = list.filter((f) => Number(f.rating || 0) === feedbackStarFilter);
+    }
+    list.sort((a, b) => new Date(b.createdAt || b.created_at || 0).getTime() - new Date(a.createdAt || a.created_at || 0).getTime());
+    return list;
+  }, [feedbacks, feedbackSearch, feedbackCategory, feedbackStatusFilter, feedbackStarFilter]);
 
-  // ─── Render Authentication Lock Screen if Not Admin ───
+  const totalFeedbackPages = Math.max(1, Math.ceil(filteredFeedbacks.length / FEEDBACKS_PER_PAGE));
+  const safeFeedbackPage = Math.min(feedbackPage, totalFeedbackPages);
+  const paginatedFeedbacks = filteredFeedbacks.slice(
+    (safeFeedbackPage - 1) * FEEDBACKS_PER_PAGE,
+    safeFeedbackPage * FEEDBACKS_PER_PAGE
+  );
+
+  // Unauthenticated lock screen (Glisse Liquid Glass)
   if (!user) {
     return (
-      <div className="relative min-h-screen bg-transparent flex flex-col font-sans text-white overflow-x-clip items-center justify-center p-4 sm:p-6 selection:bg-white/20 selection:text-white">
-        <PageBackground />
-        <div className="fixed top-1/4 right-1/4 w-80 sm:w-96 h-80 sm:h-96 bg-white/[0.02] blur-[120px] rounded-full pointer-events-none z-0" />
-        <div className="fixed bottom-10 left-1/4 w-80 sm:w-96 h-80 sm:h-96 bg-slate-500/[0.02] blur-[120px] rounded-full pointer-events-none z-0" />
-
-        <motion.div
-          initial={{ opacity: 0, y: 20, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="relative max-w-sm sm:max-w-md w-full bg-[#0c0d10] border border-white/10 rounded-[1.75rem] sm:rounded-[2.5rem] p-6 sm:p-10 text-center shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)] backdrop-blur-xl z-10"
+      <div className="admin-glisse-root min-h-screen flex items-center justify-center p-4" data-theme={isDark ? 'dark' : 'light'}>
+        <div className="admin-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true" />
+        <div className="fixed top-4 right-4 z-20">
+          <Button
+            icon={isDark ? <Sun stroke="currentColor" /> : <Moon stroke="currentColor" />}
+            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={toggleTheme}
+          />
+        </div>
+        <Glass
+          variant="regular"
+          style={{ borderRadius: 28, padding: 32, width: '100%', maxWidth: 430, position: 'relative', zIndex: 10 }}
         >
-          <div className="w-14 sm:w-16 h-14 sm:h-16 mx-auto rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-white mb-5 sm:mb-6 shadow-[0_4px_20px_rgba(255,255,255,0.05)]">
-            <Lock className="w-7 sm:w-8 h-7 sm:h-8 text-slate-300" />
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 font-pixel text-[9px] sm:text-[10px] tracking-widest text-slate-300 uppercase mb-3">
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-            <span>AUTHENTICATION</span>
-          </div>
-
-          <h2 className="font-pixel text-lg sm:text-2xl uppercase tracking-tight text-white mb-2">
-            ADMIN PORTAL ACCESS
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-400 font-normal leading-relaxed mb-6 sm:mb-8">
-            Authentication required to access the IPL Auction system management dashboard.
-          </p>
-
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setAdminLoginError('');
-              setIsAdminSigningIn(true);
-              try {
-                await loginWithEmail(adminEmailInput, adminPasswordInput);
-              } catch (err) {
-                setAdminLoginError(formatAuthError(err));
-              } finally {
-                setIsAdminSigningIn(false);
-              }
-            }}
-            className="space-y-3 text-left"
-          >
-            <input
-              type="email"
-              required
-              value={adminEmailInput}
-              onChange={(e) => setAdminEmailInput(e.target.value)}
-              placeholder="Admin Email"
-              className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-white/30"
-            />
-            <input
-              type="password"
-              required
-              value={adminPasswordInput}
-              onChange={(e) => setAdminPasswordInput(e.target.value)}
-              placeholder="Password"
-              className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-xs text-white focus:outline-none focus:border-white/30"
-            />
-            {adminLoginError && (
-              <p className="text-[11px] text-red-400 font-semibold text-center">{adminLoginError}</p>
-            )}
-            <button
-              type="submit"
-              disabled={isAdminSigningIn}
-              className="w-full py-3.5 px-5 sm:px-6 rounded-2xl bg-white text-black hover:bg-slate-200 font-bold uppercase tracking-wider text-xs active:scale-[0.98] transition-all shadow-[0_10px_30px_rgba(255,255,255,0.08)] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60"
+          <div className="text-center">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/35 flex items-center justify-center mx-auto mb-4 text-amber-400">
+              <Lock size={22} />
+            </div>
+            <h1 className="font-pixel text-lg uppercase tracking-tight admin-glisse-heading mb-2">
+              Admin Portal Access
+            </h1>
+            <p className="text-xs admin-glisse-muted mb-6">
+              Sign in with an authorized administrator account to manage IPL Auction.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setAdminLoginError('');
+                setIsAdminSigningIn(true);
+                try {
+                  await loginWithEmail(adminEmailInput, adminPasswordInput);
+                } catch (err) {
+                  setAdminLoginError(formatAuthError(err));
+                } finally {
+                  setIsAdminSigningIn(false);
+                }
+              }}
+              className="space-y-3 text-left"
             >
-              <LogIn className="w-4 h-4" />
-              <span>{isAdminSigningIn ? 'Signing In...' : 'Sign In to Admin Portal'}</span>
-            </button>
-          </form>
-
-          <div className="mt-5 sm:mt-6 pt-5 sm:pt-6 border-t border-white/5">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white uppercase tracking-wider transition-colors"
-            >
-              ← Back to Landing Page
-            </Link>
+              <Input
+                type="email"
+                required
+                size="lg"
+                aria-label="Administrator email"
+                value={adminEmailInput}
+                onValueChange={setAdminEmailInput}
+                placeholder="Admin Email"
+              />
+              <Input
+                type="password"
+                required
+                size="lg"
+                aria-label="Administrator password"
+                value={adminPasswordInput}
+                onValueChange={setAdminPasswordInput}
+                placeholder="Password"
+              />
+              {adminLoginError && (
+                <p role="alert" className="text-[11px] text-red-400 font-semibold text-center">
+                  {adminLoginError}
+                </p>
+              )}
+              <div className="pt-1">
+                <Button
+                  type="submit"
+                  variant="filled"
+                  size="lg"
+                  loading={isAdminSigningIn}
+                  icon={<LogIn stroke="currentColor" />}
+                  style={{ width: '100%' }}
+                >
+                  {isAdminSigningIn ? 'Signing In...' : 'Sign In to Admin Portal'}
+                </Button>
+              </div>
+            </form>
+            <div className="mt-6 pt-5 border-t border-white/10">
+              <Link to="/" className="text-xs font-semibold admin-glisse-muted hover:underline uppercase tracking-wider">
+                ← Back to Landing Page
+              </Link>
+            </div>
           </div>
-        </motion.div>
+        </Glass>
       </div>
     );
   }
 
+  // Signed in without admin role (Glisse Liquid Glass)
   if (!isAdmin) {
     return (
-      <div className="relative min-h-screen bg-transparent flex flex-col font-sans text-white overflow-x-clip items-center justify-center p-4 sm:p-6 selection:bg-white/20 selection:text-white">
-        <PageBackground />
-        <div className="fixed top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 sm:w-96 h-80 sm:h-96 bg-rose-500/[0.03] blur-[150px] rounded-full pointer-events-none z-0" />
-
-        <motion.div
-          initial={{ opacity: 0, y: 20, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="relative max-w-sm sm:max-w-md w-full bg-[#0c0d10] border border-rose-500/20 rounded-[1.75rem] sm:rounded-[2.5rem] p-6 sm:p-10 text-center shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)] backdrop-blur-xl z-10"
+      <div className="admin-glisse-root min-h-screen flex items-center justify-center p-4" data-theme={isDark ? 'dark' : 'light'}>
+        <div className="admin-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true" />
+        <Glass
+          variant="regular"
+          style={{ borderRadius: 28, padding: 32, width: '100%', maxWidth: 430, position: 'relative', zIndex: 10 }}
         >
-          <div className="w-14 sm:w-16 h-14 sm:h-16 mx-auto rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 mb-5 sm:mb-6">
-            <ShieldAlert className="w-7 sm:w-8 h-7 sm:h-8" />
+          <div className="text-center space-y-4">
+            <ShieldAlert size={32} className="mx-auto text-red-400" />
+            <h1 className="font-pixel text-lg uppercase admin-glisse-heading">Access Denied</h1>
+            <p className="text-xs admin-glisse-muted">
+              Your account ({user.displayName || user.email}) does not hold an administrator role. Backend authorization strictly enforces all admin endpoints.
+            </p>
+            <div className="flex justify-center gap-3 pt-2">
+              <Link to="/">
+                <Button>Home</Button>
+              </Link>
+              <Button destructive icon={<LogOut stroke="currentColor" />} onClick={logout}>
+                Sign Out
+              </Button>
+            </div>
           </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20 font-pixel text-[9px] sm:text-[10px] tracking-widest text-rose-400 uppercase mb-3">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-            <span>403 FORBIDDEN</span>
-          </div>
-
-          <h2 className="font-pixel text-lg sm:text-2xl uppercase tracking-tight text-white mb-2">
-            ACCESS DENIED
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-400 font-normal leading-relaxed mb-6">
-            Logged in as <span className="text-white font-semibold">{user.email}</span>. You do not have permission to view or manage the administrator control hub.
-          </p>
-
-          <div className="space-y-3">
-            <button
-              onClick={logout}
-              className="w-full py-3 px-4 rounded-xl bg-white/5 border border-white/10 text-white font-bold uppercase tracking-wider text-xs hover:bg-white/10 active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              <LogOut className="w-4 h-4" /> Switch Account / Logout
-            </button>
-            <Link
-              to="/"
-              className="block w-full py-3 px-4 rounded-xl bg-white text-black hover:bg-slate-200 font-bold uppercase tracking-wider text-xs active:scale-[0.98] transition-all text-center shadow-[0_10px_30px_rgba(255,255,255,0.08)]"
-            >
-              Return to Landing Page
-            </Link>
-          </div>
-        </motion.div>
+        </Glass>
       </div>
     );
   }
 
-  // ─── Admin Dashboard Interface ───
+  const pageMeta = ADMIN_NAV_ITEMS.find((i) => i.id === activeTab) || ADMIN_NAV_ITEMS[0];
+
   return (
-    <div className="relative min-h-screen bg-transparent flex flex-col font-sans text-white overflow-x-clip selection:bg-white/20 selection:text-white">
-      <PageBackground />
+    <AdminSidebarLayout
+      activeTab={activeTab}
+      onSelectTab={handleSelectTab}
+      user={user}
+      onLogout={logout}
+      onRefresh={() => setRefreshNonce((n) => n + 1)}
+      refreshing={fbLoading}
+      pageTitle={pageMeta.label}
+    >
+      {toast && (
+        <Glass
+          variant="regular"
+          tint="#10b981"
+          role="status"
+          style={{ borderRadius: 16, padding: '10px 16px', marginBottom: 16 }}
+        >
+          <span className="text-xs font-bold text-emerald-400">{toast}</span>
+        </Glass>
+      )}
 
-      {/* Atmospheric depth blurs (no orange/colored halos) */}
-      <div className="fixed top-0 right-1/4 w-80 sm:w-96 h-80 sm:h-96 bg-white/[0.02] blur-[120px] rounded-full pointer-events-none z-0" />
-      <div className="fixed bottom-0 left-1/4 w-80 sm:w-96 h-80 sm:h-96 bg-slate-500/[0.02] blur-[120px] rounded-full pointer-events-none z-0" />
+      {activeTab === 'dashboard' && <AdminDashboardView onNavigate={handleSelectTab} refreshNonce={refreshNonce} />}
+      {activeTab === 'analytics' && <AnalyticsView refreshNonce={refreshNonce} />}
+      {activeTab === 'players' && <PlayerManagementView user={user} refreshNonce={refreshNonce} onToast={showToast} />}
+      {activeTab === 'teams' && <TeamManagementView user={user} refreshNonce={refreshNonce} onToast={showToast} />}
+      {activeTab === 'users' && <UserManagementView user={user} refreshNonce={refreshNonce} onToast={showToast} />}
+      {activeTab === 'auctions' && <AuctionsRoomsView mode="auctions" user={user} refreshNonce={refreshNonce} onToast={showToast} />}
+      {activeTab === 'rooms' && <AuctionsRoomsView mode="rooms" user={user} refreshNonce={refreshNonce} onToast={showToast} />}
+      {activeTab === 'ai-bots' && <AiBotsView user={user} refreshNonce={refreshNonce} onToast={showToast} />}
+      {activeTab === 'notifications' && <NotificationsAdminView refreshNonce={refreshNonce} onToast={showToast} />}
+      {activeTab === 'reports' && <ReportsExportView user={user} />}
+      {activeTab === 'audit-logs' && <AuditLogsView refreshNonce={refreshNonce} />}
+      {activeTab === 'system-health' && <SystemHealthView refreshNonce={refreshNonce} />}
+      {activeTab === 'permissions' && <PermissionsMatrixView onToast={showToast} />}
+      {activeTab === 'settings' && <SettingsAdminView refreshNonce={refreshNonce} onToast={showToast} />}
 
-      {/* Top Header Bar */}
-      <header className="sticky top-0 z-50 bg-[#0a0d14]/90 backdrop-blur-md border-b border-white/10 px-4 sm:px-6 py-3.5 sm:py-4">
-        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-4">
-            <button
-              onClick={() => navigate('/')}
-              className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl sm:rounded-2xl transition-all text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-white cursor-pointer active:scale-[0.98]"
-            >
-              Home
-            </button>
-
-            <div className="h-6 w-px bg-white/10 hidden md:block" />
-
-            <div className="hidden lg:inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 font-pixel text-[9px] sm:text-[10px] tracking-widest text-slate-300 uppercase">
-              <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-              <span>ADMIN PANEL</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => fetchData(true)}
-              disabled={refreshing}
-              className="p-2 sm:px-3.5 sm:py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold uppercase tracking-wider text-slate-300 hover:text-white transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2 active:scale-[0.98]"
-              title="Refresh Data"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-white' : ''}`} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 bg-white/5 border border-white/10 px-2.5 sm:px-3 py-1.5 rounded-xl">
-              <div className="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-emerald-400" />
-              <span className="text-[10px] sm:text-xs font-semibold text-slate-300 truncate max-w-[90px] xs:max-w-[130px] sm:max-w-[180px]">
-                {user.email}
-              </span>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-6 sm:py-8 z-10 space-y-6 sm:space-y-8">
-        {/* Error Alert */}
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-rose-500/10 border border-rose-500/20 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-rose-400 text-xs font-semibold uppercase tracking-wider"
-          >
-            <span>{error}</span>
-            <button onClick={() => setError(null)} className="hover:text-white p-1">✕</button>
-          </motion.div>
-        )}
-
-        {/* Success Toast */}
-        {actionSuccess && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-emerald-500/10 border border-emerald-500/20 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between text-emerald-400 text-xs font-semibold uppercase tracking-wider"
-          >
-            <span>{actionSuccess}</span>
-          </motion.div>
-        )}
-
-        {/* Top Metric Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
-          <div className="bg-[#0c0d10] border border-white/10 rounded-2xl sm:rounded-[1.75rem] p-4 sm:p-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
-            <span className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 block mb-2">
-              Platform Users
-            </span>
-            <div className="font-pixel text-2xl sm:text-3xl text-white tracking-tight">
-              {loading ? <span className="animate-pulse text-gray-600">---</span> : (stats.overview?.totalUsers ?? 0)}
-            </div>
-            <p className="text-[10px] sm:text-xs font-normal text-slate-400 mt-2">
-              {stats.overview?.activeUsers24h ?? 0} Active (24h) · {stats.overview?.totalParticipants ?? 0} Seats
-            </p>
-          </div>
-
-          <div className="bg-[#0c0d10] border border-white/10 rounded-2xl sm:rounded-[1.75rem] p-4 sm:p-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
-            <span className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 block mb-2">
-              Platform Auctions
-            </span>
-            <div className="font-pixel text-2xl sm:text-3xl text-white tracking-tight">
-              {loading ? <span className="animate-pulse text-gray-600">---</span> : stats.totalSupabaseAuctions}
-            </div>
-            <p className="text-[10px] sm:text-xs font-normal text-slate-400 mt-2">
-              {stats.activeSbAuctions} Active · {stats.overview?.completedAuctions ?? stats.completedSbAuctions} Done
-            </p>
-          </div>
-
-          <div className="bg-[#0c0d10] border border-white/10 rounded-2xl sm:rounded-[1.75rem] p-4 sm:p-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
-            <span className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 block mb-2">
-              User Feedbacks
-            </span>
-            <div className="font-pixel text-2xl sm:text-3xl text-white tracking-tight">
-              {loading ? <span className="animate-pulse text-gray-600">---</span> : stats.totalFeedbacks}
-            </div>
-            <p className="text-[10px] sm:text-xs font-normal text-slate-400 mt-2">
-              {stats.overview?.totalBids ?? 0} Recorded Bids
-            </p>
-          </div>
-
-          <div className="bg-[#0c0d10] border border-white/10 rounded-2xl sm:rounded-[1.75rem] p-4 sm:p-6 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)]">
-            <span className="font-pixel text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 block mb-2">
-              Avg Rating
-            </span>
-            <div className="font-pixel text-2xl sm:text-3xl text-white tracking-tight flex items-baseline gap-2">
-              {loading ? <span className="animate-pulse text-gray-600">---</span> : stats.avgRating}
-              <span className="font-sans text-xs font-normal text-slate-400">/ 5.0</span>
-            </div>
-            <p className="text-[10px] sm:text-xs font-normal text-slate-400 mt-2">
-              Satisfaction Score
-            </p>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
-          <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar no-scrollbar py-1 w-full sm:w-auto">
-            {[
-              { id: 'overview', label: 'Overview' },
-              { id: 'feedbacks', label: `Feedbacks (${feedbacks.length})` },
-              { id: 'auctions', label: `Auctions` },
-              { id: 'players', label: `Players (${IPL_PLAYERS.length})` },
-            ].map((tabItem) => {
-              const isActive = activeTab === tabItem.id;
-              return (
-                <button
-                  key={tabItem.id}
-                  onClick={() => navigate(tabItem.id === 'overview' ? '/admin' : `/admin/${tabItem.id}`)}
-                  className={`px-3.5 sm:px-4 py-2 rounded-xl font-bold text-[10px] sm:text-xs uppercase tracking-wider transition-all duration-200 shrink-0 cursor-pointer active:scale-[0.98] ${isActive
-                    ? 'bg-white text-black shadow-[0_4px_20px_rgba(255,255,255,0.08)]'
-                    : 'bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white border border-white/10'
-                    }`}
-                >
-                  {tabItem.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {lastUpdated && (
-            <span className="text-[9px] sm:text-[10px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
-              <span>Updated: {lastUpdated.toLocaleTimeString()}</span>
-              {isFromCache && (
-                <span className="text-[8px] font-bold text-slate-400 bg-white/5 border border-white/10 px-1.5 py-0.5 rounded tracking-normal normal-case">
-                  cached
-                </span>
-              )}
-            </span>
-          )}
-        </div>
-
-        {/* Tab 1: Overview Tab */}
-        {activeTab === 'overview' && (
-          <OverviewTab
-            stats={stats}
-            feedbacks={feedbacks}
-            formatDate={formatDate}
-            onViewAllFeedbacks={() => navigate('/admin/feedbacks')}
-          />
-        )}
-
-        {/* Tab 2: Feedbacks Management Tab */}
-        {activeTab === 'feedbacks' && (
+      {activeTab === 'feedbacks' && (
+        <div className="space-y-4">
+          {fbError && <div role="alert" className="rounded-xl bg-[#0c0d10] border border-red-500/30 p-3 text-xs font-bold text-red-400">{fbError}</div>}
           <FeedbacksTab
             feedbacks={feedbacks}
             filteredFeedbacks={filteredFeedbacks}
             paginatedFeedbacks={paginatedFeedbacks}
             feedbackSearch={feedbackSearch}
-            setFeedbackSearch={setFeedbackSearch}
+            setFeedbackSearch={(val) => {
+              setFeedbackSearch(val);
+              setFeedbackPage(1);
+            }}
             feedbackStatusFilter={feedbackStatusFilter}
-            setFeedbackStatusFilter={setFeedbackStatusFilter}
+            setFeedbackStatusFilter={(val) => {
+              setFeedbackStatusFilter(val);
+              setFeedbackPage(1);
+            }}
             feedbackCategory={feedbackCategory}
-            setFeedbackCategory={setFeedbackCategory}
+            setFeedbackCategory={(val) => {
+              setFeedbackCategory(val);
+              setFeedbackPage(1);
+            }}
             feedbackStarFilter={feedbackStarFilter}
-            setFeedbackStarFilter={setFeedbackStarFilter}
-            feedbackPage={feedbackPage}
+            setFeedbackStarFilter={(val) => {
+              setFeedbackStarFilter(val);
+              setFeedbackPage(1);
+            }}
+            feedbackPage={safeFeedbackPage}
             setFeedbackPage={setFeedbackPage}
             totalFeedbackPages={totalFeedbackPages}
             feedbacksPerPage={FEEDBACKS_PER_PAGE}
@@ -886,69 +406,26 @@ const AdminPanel = () => {
             setExpandedFeedbackIds={setExpandedFeedbackIds}
             handleUpdateFeedback={handleUpdateFeedback}
             setDeleteTarget={setDeleteTarget}
-            formatDate={formatDate}
+            formatDate={(ts) => (ts ? new Date(ts).toLocaleString() : '—')}
             categories={CATEGORIES}
             workflowStatuses={WORKFLOW_STATUSES}
             getFeedbackCategoryStyle={getFeedbackCategoryStyle}
             getFeedbackStatusStyle={getFeedbackStatusStyle}
           />
-        )}
-
-        {/* Tab 3: Supabase Auctions Directory */}
-        {activeTab === 'auctions' && (
-          <AuctionsTab
-            filteredAuctions={filteredAuctions}
-            paginatedAuctions={paginatedAuctions}
-            auctionSearch={auctionSearch}
-            setAuctionSearch={setAuctionSearch}
-            auctionStatusFilter={auctionStatusFilter}
-            setAuctionStatusFilter={setAuctionStatusFilter}
-            auctionPage={auctionPage}
-            setAuctionPage={setAuctionPage}
-            totalAuctionPages={totalAuctionPages}
-            auctionsPerPage={AUCTIONS_PER_PAGE}
-            setDeleteTarget={setDeleteTarget}
+          <DeleteConfirmModal
+            deleteTarget={deleteTarget}
+            isDeleting={isDeleting}
+            onConfirm={() => {
+              if (deleteTarget?.id) {
+                void handleDeleteFeedback(deleteTarget.id);
+              }
+            }}
+            onCancel={() => {
+              if (!isDeleting) setDeleteTarget(null);
+            }}
           />
-        )}
-
-        {/* Tab 4: Players Tab */}
-        {activeTab === 'players' && (
-          <PlayersTab
-            allPlayers={IPL_PLAYERS}
-            playerSearch={playerSearch}
-            setPlayerSearch={setPlayerSearch}
-            playerRoleFilter={playerRoleFilter}
-            setPlayerRoleFilter={setPlayerRoleFilter}
-            playerSortBy={playerSortBy}
-            setPlayerSortBy={setPlayerSortBy}
-            playerPage={playerPage}
-            setPlayerPage={setPlayerPage}
-            setSelectedPlayer={setSelectedPlayer}
-            getRatingBadgeStyle={getRatingBadgeStyle}
-            getPlayerKeyStats={getPlayerKeyStats}
-          />
-        )}
-      </main>
-
-      {/* Delete Confirmation Modal */}
-      <DeleteConfirmModal
-        deleteTarget={deleteTarget}
-        isDeleting={isDeleting}
-        onConfirm={executeDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
-
-      {/* Selected Player Detailed Profile Modal */}
-      <PlayerDetailModal
-        player={selectedPlayer}
-        onClose={() => setSelectedPlayer(null)}
-        getRoleBadgeStyle={getRoleBadgeStyle}
-        getRatingBadgeStyle={getRatingBadgeStyle}
-      />
-
-      <Footer />
-    </div>
+        </div>
+      )}
+    </AdminSidebarLayout>
   );
-};
-
-export default AdminPanel;
+}

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isSoloBotRoom, simulateBotLot, simulateRemainingAuction } from '../src/lib/botSimulation.js';
-import { computeBotValuation } from '../src/lib/botEngine.js';
+import { computeBotValuation, evaluateBotAction, resolveZigzagPhase } from '../src/lib/botEngine.js';
+import { AI_BOT_ROSTER, TEAMS, assignAiBotsToTeams } from '../src/data/teams.js';
 import { IPL_PLAYERS } from '../src/data/players.js';
 
 test('isSoloBotRoom: accurately detects 1 human + bots', () => {
@@ -268,4 +269,117 @@ test('computeBotValuation: manager archetype modifies bidding strategy', () => {
   const valMoneyball = computeBotValuation({ player: superstar, botTeam: moneyballBot, budgetRemaining: 120, initialBudget: 120, squadLimit: 25, randomFn: () => 0.5 });
 
   assert.ok(valHunter > valMoneyball, `Star hunter bot (${valHunter}) must value 92-rated star higher than moneyball bot (${valMoneyball})`);
+});
+
+test('AI_BOT_ROSTER and assignAiBotsToTeams: exact 9 names, distinct personalities, no duplicates', () => {
+  const expectedNames = ['Sai', 'Santhosh', 'Vishnu', 'Manish', 'Shankar', 'Karthik', 'Jashwanth', 'Rohan', 'Phani'];
+  assert.deepEqual(AI_BOT_ROSTER.map((b) => b.name), expectedNames);
+  assert.equal(AI_BOT_ROSTER[0].personalityLabel, 'Zigzag strategist');
+  assert.equal(new Set(AI_BOT_ROSTER.map((b) => b.personalityKey)).size, 9);
+
+  const assigned = assignAiBotsToTeams(TEAMS.filter((t) => t.id !== 'MI'), [{ id: 'u1', team: 'MI', isBot: false }]);
+  assert.equal(assigned.length, 9);
+  assert.deepEqual(assigned.map((a) => a.botName), expectedNames);
+  assert.equal(new Set(assigned.map((a) => a.team.id)).size, 9);
+
+  // Adding back a removed team assigns the missing bot name without duplicating existing bots
+  const existing = assigned.slice(1).map((a) => ({ id: `bot_${a.team.id}`, team: a.team.id, name: a.botName, isBot: true }));
+  const reassigned = assignAiBotsToTeams([assigned[0].team], existing);
+  assert.equal(reassigned[0].botName, 'Sai');
+});
+
+test('Zigzag strategy (Sai): alternates aggressive vs cautious phases and obeys auction constraints', () => {
+  const star = { id: 'p_star', name: 'Star All-Rounder', basePrice: 2.0, rating: 92, role: 'All-Rounder', set: 'Marquee Set 1', country: 'IND' };
+  const aggVal = computeBotValuation({
+    player: star,
+    botTeam: { userId: 'bot_CSK', teamId: 'CSK', botName: 'Sai', personalityKey: 'zigzag', zigzagPhase: 'aggressive', budgetRemaining: 100, squad: [] },
+    budgetRemaining: 100,
+    initialBudget: 120,
+    squadLimit: 25,
+    randomFn: () => 0.5,
+  });
+  const cautVal = computeBotValuation({
+    player: star,
+    botTeam: { userId: 'bot_CSK', teamId: 'CSK', botName: 'Sai', personalityKey: 'zigzag', zigzagPhase: 'cautious', budgetRemaining: 100, squad: [] },
+    budgetRemaining: 100,
+    initialBudget: 120,
+    squadLimit: 25,
+    randomFn: () => 0.5,
+  });
+  assert.ok(aggVal > cautVal, `Zigzag aggressive (${aggVal}) should exceed cautious (${cautVal})`);
+
+  const act1 = evaluateBotAction({
+    player: star,
+    currentBid: 0,
+    highBidderId: '',
+    botTeam: { userId: 'bot_CSK', teamId: 'CSK', botName: 'Sai', personalityKey: 'zigzag', zigzagPhase: 'aggressive', budgetRemaining: 100, squad: [] },
+    randomFn: () => 0.1,
+  });
+  assert.equal(act1.shouldBid, true);
+  assert.equal(act1.zigzagPhase, 'aggressive');
+  assert.equal(act1.nextZigzagPhase, 'cautious');
+  assert.equal(act1.message, 'Sai placed a bid.');
+
+  // Cannot exceed purse
+  const brokeAct = evaluateBotAction({
+    player: star,
+    currentBid: 10,
+    highBidderId: 'other',
+    botTeam: { userId: 'bot_CSK', teamId: 'CSK', botName: 'Sai', personalityKey: 'zigzag', zigzagPhase: 'aggressive', budgetRemaining: 5, squad: [] },
+    randomFn: () => 0.01,
+  });
+  assert.equal(brokeAct.shouldBid, false);
+  assert.equal(brokeAct.reason, 'limit_reached');
+  assert.equal(brokeAct.message, 'Sai has reached his bidding limit.');
+
+  // Stateless phase resolver returns valid phase
+  const autoPhase = resolveZigzagPhase({ player: star, botTeam: { userId: 'bot_CSK', teamId: 'CSK' }, currentBid: 2.0 });
+  assert.ok(autoPhase === 'aggressive' || autoPhase === 'cautious');
+});
+
+test('evaluateBotAction: natural messages for increase, pass, and budget limit across personalities', () => {
+  const player = { id: 'p_rohit', name: 'Test Batter', basePrice: 2.0, rating: 88, role: 'Batsman', set: 'Set 1', country: 'IND' };
+
+  const raiseAct = evaluateBotAction({
+    player,
+    currentBid: 2.0,
+    highBidderId: 'human_1',
+    botTeam: { userId: 'bot_RCB', teamId: 'RCB', botName: 'Manish', personalityKey: 'balanced', budgetRemaining: 100, squad: [] },
+    randomFn: () => 0.05,
+  });
+  assert.equal(raiseAct.shouldBid, true);
+  assert.equal(raiseAct.action, 'increase');
+  assert.equal(raiseAct.message, 'Manish increased the bid.');
+
+  const limitAct = evaluateBotAction({
+    player,
+    currentBid: 25.0,
+    highBidderId: 'human_1',
+    botTeam: { userId: 'bot_SRH', teamId: 'SRH', botName: 'Rohan', personalityKey: 'budget', budgetRemaining: 20.0, squad: [] },
+    randomFn: () => 0.05,
+  });
+  assert.equal(limitAct.shouldBid, false);
+  assert.equal(limitAct.message, 'Rohan has reached his bidding limit.');
+
+  const passAct = evaluateBotAction({
+    player,
+    currentBid: 2.0,
+    highBidderId: 'human_1',
+    botTeam: { userId: 'bot_KKR', teamId: 'KKR', botName: 'Vishnu', personalityKey: 'conservative', budgetRemaining: 100, squad: [] },
+    randomFn: () => 0.99,
+  });
+  assert.equal(passAct.shouldBid, false);
+  assert.equal(passAct.message, 'Vishnu passed on this player.');
+
+  // simulateBotLot preserves named winnerName
+  const lotRes = simulateBotLot({
+    player,
+    botTeams: [
+      { userId: 'bot_MI', teamId: 'MI', botName: 'Sai', personalityKey: 'zigzag', budgetRemaining: 120, squad: [] },
+      { userId: 'bot_CSK', teamId: 'CSK', botName: 'Santhosh', personalityKey: 'aggressive', budgetRemaining: 120, squad: [] },
+    ],
+    randomFn: () => 0.1,
+  });
+  assert.equal(lotRes.isSold, true);
+  assert.ok(lotRes.winnerName === 'Sai' || lotRes.winnerName === 'Santhosh');
 });

@@ -80,7 +80,10 @@ export function simulateBotLot({
         leadingBidderId = decision.botUserId;
         leadingTeamId = decision.teamId;
         const teamObj = TEAMS.find((t) => t.id === decision.teamId);
-        leadingBidderName = teamObj?.botName || (teamObj ? `${teamObj.name} Bot` : 'Bot');
+        leadingBidderName = decision.botName || botTeam.botName || botTeam.name || teamObj?.botName || (teamObj ? `${teamObj.name} Bot` : 'Bot');
+        if (decision.nextZigzagPhase) {
+          botTeam.zigzagPhase = decision.nextZigzagPhase;
+        }
         someoneBid = true;
         bidsPlaced++;
         break; // Next bid step

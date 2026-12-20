@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -17,7 +17,7 @@ import Footer from '../components/Footer';
 import PageBackground from '../components/PageBackground';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { IPL_PLAYERS } from '../data/players';
-import { IPL_2027_RETENTIONS } from '../data/retentions';
+import { buildRetentionLookup } from '../data/retentions';
 import { TEAM_THEME } from '../data/teams';
 import { formatCrores, getPlayerAvatar, isOverseasPlayer } from '../lib/auctionDisplay';
 
@@ -38,17 +38,16 @@ export default function PlayersDirectory() {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedPlayer, setSelectedPlayer] = useState(null);
 
-  const retentionLookup = useMemo(() => {
-    const map = new Map();
-    Object.entries(IPL_2027_RETENTIONS || {}).forEach(([teamId, entries]) => {
-      (entries || []).forEach((entry) => {
-        if (entry?.playerId) {
-          map.set(entry.playerId, { teamId, price: entry.price });
-        }
-      });
-    });
-    return map;
-  }, []);
+  useEffect(() => {
+    if (!selectedPlayer) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setSelectedPlayer(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedPlayer]);
+
+  const retentionLookup = useMemo(() => buildRetentionLookup(), []);
 
   const pools = useMemo(() => {
     const set = new Set();
@@ -98,7 +97,7 @@ export default function PlayersDirectory() {
       <PageBackground showArt={false} />
       <Navbar />
 
-      <main className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex-1">
+      <main id="main-content" className="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex-1">
         {/* Header Hero */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 pb-6 border-b border-white/10">
           <div>
@@ -127,7 +126,7 @@ export default function PlayersDirectory() {
         <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 mb-6 space-y-4 backdrop-blur-md">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <div className="md:col-span-5 relative">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={query}
@@ -135,8 +134,9 @@ export default function PlayersDirectory() {
                   setQuery(e.target.value);
                   setVisibleCount(PAGE_SIZE);
                 }}
+                aria-label="Search players by name, country, or role"
                 placeholder="Search player name, country, or role..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50"
+                className="w-full pl-11 pr-4 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50"
               />
             </div>
 
@@ -216,6 +216,31 @@ export default function PlayersDirectory() {
         </div>
 
         {/* Player Cards Grid */}
+        {displayedPlayers.length === 0 ? (
+          <div className="rounded-2xl bg-white/[0.03] border border-dashed border-white/15 py-16 px-6 text-center">
+            <Users size={36} className="mx-auto text-slate-400 mb-3 opacity-60" />
+            <h2 className="text-base font-black uppercase tracking-wider text-white mb-1">
+              No matching players found
+            </h2>
+            <p className="text-xs text-slate-400 max-w-sm mx-auto mb-5">
+              Try broadening your search term or clearing the active role, nationality, and pool filters.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setRoleFilter('All');
+                setOriginFilter('all');
+                setPoolFilter('all');
+                setSortBy('price_desc');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="px-5 py-2.5 rounded-xl bg-white text-black hover:bg-slate-200 text-xs font-black uppercase tracking-wider transition-all cursor-pointer"
+            >
+              Clear Filters
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {displayedPlayers.map((player) => {
             const retained = retentionLookup.get(player.id);
@@ -294,6 +319,7 @@ export default function PlayersDirectory() {
             );
           })}
         </div>
+        )}
 
         {visibleCount < filteredPlayers.length && (
           <div className="mt-8 flex justify-center">
@@ -311,7 +337,19 @@ export default function PlayersDirectory() {
       {/* Player Profile Modal */}
       <AnimatePresence>
         {selectedPlayer && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+          <motion.div
+            key="player-profile-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${selectedPlayer.name} profile`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSelectedPlayer(null);
+            }}
+            className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          >
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -320,9 +358,12 @@ export default function PlayersDirectory() {
             >
               <button
                 type="button"
-                onClick={() => setSelectedPlayer(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedPlayer(null);
+                }}
                 aria-label="Close player profile"
-                className="absolute top-5 right-5 p-2 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer"
+                className="absolute top-5 right-5 z-10 p-2 rounded-full bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -382,7 +423,7 @@ export default function PlayersDirectory() {
                 </div>
               )}
             </motion.div>
-          </div>
+          </motion.div>
         )}
       </AnimatePresence>
 
