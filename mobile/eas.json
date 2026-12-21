@@ -12,6 +12,14 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://ipl-auction-backend-fjc5.onrender.com",
+        "EXPO_PUBLIC_WS_URL": "wss://ipl-auction-backend-fjc5.onrender.com",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "8bd25497-424f-431a-8d0c-5bf8930912af",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "35461167854-ihpcs71iju8kgm2js3i71ubl55bjjng3.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "35461167854-7p1gl8b1qr9htmbgsbouk6cr4fe823n9.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "35461167854-2n3je10bp5hans1qolvtsal1sl6av8am.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -20,6 +28,14 @@
       },
       "ios": {
         "resourceClass": "m-medium"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://ipl-auction-backend-fjc5.onrender.com",
+        "EXPO_PUBLIC_WS_URL": "wss://ipl-auction-backend-fjc5.onrender.com",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "8bd25497-424f-431a-8d0c-5bf8930912af",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "35461167854-ihpcs71iju8kgm2js3i71ubl55bjjng3.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "35461167854-7p1gl8b1qr9htmbgsbouk6cr4fe823n9.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "35461167854-2n3je10bp5hans1qolvtsal1sl6av8am.apps.googleusercontent.com"
       }
     }
   },

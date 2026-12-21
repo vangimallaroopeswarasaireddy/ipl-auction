@@ -32,6 +32,15 @@ interface GoogleBtnProps {
   onDone: () => void;
 }
 
+function buildReversedGoogleRedirectUri(clientId?: string): string | undefined {
+  if (!clientId) return undefined;
+  const trimmed = clientId.trim();
+  const suffix = '.apps.googleusercontent.com';
+  if (!trimmed.endsWith(suffix)) return undefined;
+  const prefix = trimmed.slice(0, -suffix.length);
+  return prefix ? `com.googleusercontent.apps.${prefix}:/oauth2redirect` : undefined;
+}
+
 function GoogleConfiguredButton({
   disabled,
   colors,
@@ -40,10 +49,18 @@ function GoogleConfiguredButton({
   onError,
   onDone,
 }: GoogleBtnProps) {
+  const nativeRedirectUri =
+    Platform.OS === 'android'
+      ? buildReversedGoogleRedirectUri(MOBILE_CONFIG.googleAndroidClientId)
+      : Platform.OS === 'ios'
+      ? buildReversedGoogleRedirectUri(MOBILE_CONFIG.googleIosClientId)
+      : undefined;
+
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     webClientId: MOBILE_CONFIG.googleWebClientId || undefined,
     androidClientId: MOBILE_CONFIG.googleAndroidClientId || undefined,
     iosClientId: MOBILE_CONFIG.googleIosClientId || undefined,
+    redirectUri: nativeRedirectUri,
   });
 
   useEffect(() => {
@@ -512,7 +529,7 @@ export function AuthScreen() {
               <Text
                 accessibilityRole="link"
                 onPress={() => {
-                  Linking.openURL('https://www.iplauctionlive.com/terms').catch(() => {});
+                  Linking.openURL('https://ipl-auction-web-fncs.onrender.com/terms').catch(() => {});
                 }}
                 style={{ color: colors.primary, textDecorationLine: 'underline' }}
               >
@@ -522,7 +539,7 @@ export function AuthScreen() {
               <Text
                 accessibilityRole="link"
                 onPress={() => {
-                  Linking.openURL('https://www.iplauctionlive.com/privacy').catch(() => {});
+                  Linking.openURL('https://ipl-auction-web-fncs.onrender.com/privacy').catch(() => {});
                 }}
                 style={{ color: colors.primary, textDecorationLine: 'underline' }}
               >

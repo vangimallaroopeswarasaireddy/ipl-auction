@@ -552,11 +552,11 @@ export function ProfileSettingsScreen({ navigation }: any) {
             </Text>
             <View style={styles.chipsWrap}>
               {[
-                { label: 'Privacy Policy', url: 'https://www.iplauctionlive.com/privacy' },
-                { label: 'Terms of Service', url: 'https://www.iplauctionlive.com/terms' },
-                { label: 'Cookie Policy', url: 'https://www.iplauctionlive.com/cookie-policy' },
-                { label: 'Photo & Font Credits', url: 'https://www.iplauctionlive.com/credits' },
-                { label: 'Support', url: 'https://www.iplauctionlive.com/support' },
+                { label: 'Privacy Policy', url: 'https://ipl-auction-web-fncs.onrender.com/privacy' },
+                { label: 'Terms of Service', url: 'https://ipl-auction-web-fncs.onrender.com/terms' },
+                { label: 'Cookie Policy', url: 'https://ipl-auction-web-fncs.onrender.com/cookie-policy' },
+                { label: 'Photo & Font Credits', url: 'https://ipl-auction-web-fncs.onrender.com/credits' },
+                { label: 'Support', url: 'https://ipl-auction-web-fncs.onrender.com/support' },
               ].map((link) => (
                 <TouchableOpacity
                   key={link.url}
