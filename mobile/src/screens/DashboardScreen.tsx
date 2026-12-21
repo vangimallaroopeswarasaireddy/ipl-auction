@@ -27,7 +27,10 @@ import { useAuction } from '../contexts/AuctionContext';
 import { useNetwork } from '../contexts/NetworkContext';
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
 import { MOBILE_CONFIG } from '../config/env';
-import { MOBILE_AUCTION_SERVERS } from '../services/firebase';
+
+const MOBILE_AUCTION_SERVERS = [
+  { id: 'server-1', label: 'Primary Backend', shortLabel: 'Primary' },
+];
 import { fetchUserHistory, getPublicRooms, PublicRoomSummary } from '../services/directoryApi';
 import { listLocalSoloRoomsAsync, SavedSoloRoomSummary } from '../services/localStorageEngine';
 import { TeamCrestBadge } from '../components/TeamCrestBadge';

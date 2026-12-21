@@ -1,6 +1,0 @@
-name = "floral-bird-d0b6"
-compatibility_date = "2026-12-09"
-
-[assets]
-directory = "./dist"
-not_found_handling = "single-page-application"

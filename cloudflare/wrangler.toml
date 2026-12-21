@@ -1,3 +1,5 @@
+# Legacy Cloudflare D1 Worker configuration (production runs on Render via render.yaml).
+# Retained because tests/sharedBackendAndBranding.test.js covers cloudflare/worker.js.
 name = "ipl-auction-api"
 main = "worker.js"
 compatibility_date = "2024-11-01"
