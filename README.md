@@ -2,6 +2,9 @@
 
 > Multi-platform real-time IPL cricket auction simulator across **Web**, **Android**, and **iOS** sharing one unified backend and database.
 
+**Live Demo:** [https://ipl-auction-web-fncs.onrender.com](https://ipl-auction-web-fncs.onrender.com)  
+**API Health:** [https://ipl-auction-backend-fjc5.onrender.com/health](https://ipl-auction-backend-fjc5.onrender.com/health)
+
 ---
 
 ## Developer Identity & Ownership

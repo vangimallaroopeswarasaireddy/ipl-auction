@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   X,
   ArrowUpDown,
+  ChevronDown,
   Trophy,
   Sparkles,
 } from 'lucide-react';
@@ -142,52 +143,61 @@ export default function PlayersDirectory() {
 
             <div className="min-w-0 flex items-center gap-2">
               <Globe size={15} className="text-slate-400 shrink-0" />
-              <select
-                value={originFilter}
-                onChange={(e) => {
-                  setOriginFilter(e.target.value);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                aria-label="Filter by nationality"
-                className="w-full h-10 min-w-0 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white whitespace-nowrap truncate focus:outline-none"
-              >
-                <option value="all">All Nationalities</option>
-                <option value="indian">Indian Players</option>
-                <option value="overseas">Overseas Players</option>
-              </select>
+              <div className="relative flex-1 min-w-0 flex items-center">
+                <select
+                  value={originFilter}
+                  onChange={(e) => {
+                    setOriginFilter(e.target.value);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  aria-label="Filter by nationality"
+                  className="appearance-none w-full h-10 min-w-0 pl-3 pr-8 rounded-xl bg-black/50 border border-white/10 text-xs leading-normal font-semibold text-white whitespace-nowrap truncate focus:outline-none cursor-pointer"
+                >
+                  <option value="all">All Nationalities</option>
+                  <option value="indian">Indian Players</option>
+                  <option value="overseas">Overseas Players</option>
+                </select>
+                <ChevronDown size={14} className="absolute right-2.5 text-slate-400 pointer-events-none" />
+              </div>
             </div>
 
             <div className="min-w-0 flex items-center gap-2">
               <SlidersHorizontal size={15} className="text-slate-400 shrink-0" />
-              <select
-                value={poolFilter}
-                onChange={(e) => {
-                  setPoolFilter(e.target.value);
-                  setVisibleCount(PAGE_SIZE);
-                }}
-                aria-label="Filter by auction set or pool"
-                className="w-full h-10 min-w-0 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white whitespace-nowrap truncate focus:outline-none"
-              >
-                {pools.map((pool) => (
-                  <option key={pool} value={pool}>
-                    {pool === 'all' ? 'All Sets / Pools' : pool}
-                  </option>
-                ))}
-              </select>
+              <div className="relative flex-1 min-w-0 flex items-center">
+                <select
+                  value={poolFilter}
+                  onChange={(e) => {
+                    setPoolFilter(e.target.value);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  aria-label="Filter by auction set or pool"
+                  className="appearance-none w-full h-10 min-w-0 pl-3 pr-8 rounded-xl bg-black/50 border border-white/10 text-xs leading-normal font-semibold text-white whitespace-nowrap truncate focus:outline-none cursor-pointer"
+                >
+                  {pools.map((pool) => (
+                    <option key={pool} value={pool}>
+                      {pool === 'all' ? 'All Sets / Pools' : pool}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="absolute right-2.5 text-slate-400 pointer-events-none" />
+              </div>
             </div>
 
             <div className="min-w-0 flex items-center gap-2">
               <ArrowUpDown size={15} className="text-slate-400 shrink-0" />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                aria-label="Sort players"
-                className="w-full h-10 min-w-0 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white whitespace-nowrap truncate focus:outline-none"
-              >
-                <option value="price_desc">Base Price (High)</option>
-                <option value="rating_desc">Rating (High)</option>
-                <option value="name_asc">Name (A–Z)</option>
-              </select>
+              <div className="relative flex-1 min-w-0 flex items-center">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  aria-label="Sort players"
+                  className="appearance-none w-full h-10 min-w-0 pl-3 pr-8 rounded-xl bg-black/50 border border-white/10 text-xs leading-normal font-semibold text-white whitespace-nowrap truncate focus:outline-none cursor-pointer"
+                >
+                  <option value="price_desc">Base Price (High)</option>
+                  <option value="rating_desc">Rating (High)</option>
+                  <option value="name_asc">Name (A–Z)</option>
+                </select>
+                <ChevronDown size={14} className="absolute right-2.5 text-slate-400 pointer-events-none" />
+              </div>
             </div>
           </div>
 
