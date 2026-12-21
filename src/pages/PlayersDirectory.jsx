@@ -124,9 +124,9 @@ export default function PlayersDirectory() {
 
         {/* Filter Bar */}
         <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 mb-6 space-y-4 backdrop-blur-md">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-5 relative">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-[minmax(220px,1.5fr)_repeat(3,minmax(160px,1fr))] items-center gap-3">
+            <div className="sm:col-span-3 lg:col-span-1 relative flex items-center">
+              <Search size={16} className="absolute left-3.5 text-slate-400 pointer-events-none" />
               <input
                 type="text"
                 value={query}
@@ -136,11 +136,11 @@ export default function PlayersDirectory() {
                 }}
                 aria-label="Search players by name, country, or role"
                 placeholder="Search player name, country, or role..."
-                className="w-full pl-11 pr-4 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-black/40 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50"
               />
             </div>
 
-            <div className="md:col-span-3 flex items-center gap-2">
+            <div className="min-w-0 flex items-center gap-2">
               <Globe size={15} className="text-slate-400 shrink-0" />
               <select
                 value={originFilter}
@@ -148,7 +148,8 @@ export default function PlayersDirectory() {
                   setOriginFilter(e.target.value);
                   setVisibleCount(PAGE_SIZE);
                 }}
-                className="w-full py-2.5 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white focus:outline-none"
+                aria-label="Filter by nationality"
+                className="w-full h-10 min-w-0 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white whitespace-nowrap truncate focus:outline-none"
               >
                 <option value="all">All Nationalities</option>
                 <option value="indian">Indian Players</option>
@@ -156,7 +157,7 @@ export default function PlayersDirectory() {
               </select>
             </div>
 
-            <div className="md:col-span-2 flex items-center gap-2">
+            <div className="min-w-0 flex items-center gap-2">
               <SlidersHorizontal size={15} className="text-slate-400 shrink-0" />
               <select
                 value={poolFilter}
@@ -164,7 +165,8 @@ export default function PlayersDirectory() {
                   setPoolFilter(e.target.value);
                   setVisibleCount(PAGE_SIZE);
                 }}
-                className="w-full py-2.5 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white focus:outline-none"
+                aria-label="Filter by auction set or pool"
+                className="w-full h-10 min-w-0 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white whitespace-nowrap truncate focus:outline-none"
               >
                 {pools.map((pool) => (
                   <option key={pool} value={pool}>
@@ -174,12 +176,13 @@ export default function PlayersDirectory() {
               </select>
             </div>
 
-            <div className="md:col-span-2 flex items-center gap-2">
+            <div className="min-w-0 flex items-center gap-2">
               <ArrowUpDown size={15} className="text-slate-400 shrink-0" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="w-full py-2.5 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white focus:outline-none"
+                aria-label="Sort players"
+                className="w-full h-10 min-w-0 px-3 rounded-xl bg-black/50 border border-white/10 text-xs font-semibold text-white whitespace-nowrap truncate focus:outline-none"
               >
                 <option value="price_desc">Base Price (High)</option>
                 <option value="rating_desc">Rating (High)</option>
