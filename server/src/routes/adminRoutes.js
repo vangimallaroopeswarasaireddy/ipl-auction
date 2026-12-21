@@ -28,7 +28,7 @@ const SETTINGS_ALLOWLIST = new Set([
 
 const updateSettingsSchema = z.object({
   key: z.string().min(2).max(64),
-  value: z.record(z.any()),
+  value: z.record(z.string(), z.any()),
   description: z.string().max(240).optional(),
 });
 

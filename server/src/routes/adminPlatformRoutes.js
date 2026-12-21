@@ -48,7 +48,7 @@ const adminUpdatePlayerSchema = adminCreatePlayerSchema.partial();
 const bulkImportSchema = z.object({
   filename: z.string().trim().max(160).optional().default('import.csv'),
   dryRun: z.boolean().optional().default(true),
-  rows: z.array(z.record(z.any())).min(1).max(500),
+  rows: z.array(z.record(z.string(), z.any())).min(1).max(500),
 });
 
 const teamSchema = z.object({

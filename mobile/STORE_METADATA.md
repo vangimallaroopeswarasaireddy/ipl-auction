@@ -2,7 +2,7 @@
 
 **Application:** IPL Auction
 **Owner & Developer:** Vangimalla Roopeswara Sai Reddy
-**Android Package / iOS Bundle Identifier:** `app.iplauction.mobile` ([`app.config.ts`](app.config.ts))
+**Android Package / iOS Bundle Identifier:** `app.iplauction.mobile` ([`app.config.js`](app.config.js))
 
 > [!IMPORTANT]
 > Do **not** submit builds to Google Play Console or Apple App Store Connect until production API deployment is verified and you explicitly approve store publication.
@@ -24,8 +24,12 @@
 
 - **App Name:** IPL Auction — Live Cricket Bidding Simulator
 - **Category:** Sports / Strategy Simulation *(Zero real-money wagering; 100% virtual tournament simulation purse)*
-- **Developer Contact / Support URL:** `https://www.iplauctionlive.com` / `mailto:contact@iplauctionlive.com`
-- **Privacy Policy URL:** `https://www.iplauctionlive.com/privacy`
+- **Developer Contact / Support URL:** `https://ipl-auction-web-fncs.onrender.com/support` / `mailto:personalaicareer@gmail.com`
+- **Privacy Policy URL:** `https://ipl-auction-web-fncs.onrender.com/privacy`
+- **Terms of Service URL:** `https://ipl-auction-web-fncs.onrender.com/terms`
+- **Backend API Origin:** `https://ipl-auction-backend-fjc5.onrender.com`
+- **Play Store `.aab` Build Command:** `eas build --platform android --profile production`
+- **iOS TestFlight / App Store `.ipa` Build Command:** `eas build --platform ios --profile production` *(requires Apple Developer Program account)*
 - **iOS Encryption Declaration (`infoPlist.ITSAppUsesNonExemptEncryption`):** `false` (uses standard HTTPS/TLS & platform Keychain via `expo-secure-store`)
 - **Required Permissions Justifications:**
   - `INTERNET` / `ACCESS_NETWORK_STATE`: REST & WebSocket room synchronization

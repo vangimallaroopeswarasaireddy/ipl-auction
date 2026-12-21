@@ -26,7 +26,7 @@ const soloSyncSchema = z.object({
   auctionType: z.enum(['mini', 'mega', 'sprint11', 'sprint5', 'legends']).optional(),
   squadLimit: z.number().int().min(5).max(30).optional(),
   overseasLimit: z.number().int().min(0).max(12).optional(),
-  settings: z.record(z.any()).optional(),
+  settings: z.record(z.string(), z.any()).optional(),
   teams: z.array(soloTeamSyncSchema).max(12).optional(),
 });
 
