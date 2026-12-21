@@ -821,7 +821,7 @@ const LandingPage = () => {
             {/* Right Side: Welcome Login Form */}
             <div className="lg:col-span-5 w-full p-8 md:p-10 flex flex-col items-center justify-center">
               <h2 className="text-xl font-black uppercase tracking-tight mb-1">
-                {isGuestMode ? "Guest Access" : "Welcome, Manager"}
+                {isGuestMode ? "Guest Access" : "Welcome, IPL Fan"}
               </h2>
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-6">
                 {isGuestMode
