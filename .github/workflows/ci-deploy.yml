@@ -73,7 +73,7 @@ jobs:
   deploy-preparation:
     name: Production Release Gate (Requires Manual Approval)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     needs: [verify-backend, verify-web, verify-mobile, docker-build-check]
     environment: production
     steps:
