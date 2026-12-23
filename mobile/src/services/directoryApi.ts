@@ -45,7 +45,7 @@ export interface PublicRoomSummary {
 
 export async function getPublicRooms(force = false): Promise<PublicRoomSummary[]> {
   if (!force) {
-    const cached = await readCache<PublicRoomSummary[]>('public_rooms', 10_000);
+    const cached = await readCache<PublicRoomSummary[]>('public_rooms', 30_000);
     if (cached) return cached;
   }
   try {

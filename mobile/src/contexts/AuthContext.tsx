@@ -116,26 +116,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         const stored = await loadStoredSession();
+        let hasCachedUser = false;
         if (active && stored.user) {
           setUser(stored.user);
+          hasCachedUser = true;
         } else if (active && pairs[2]?.[1]) {
           try {
             const parsed = JSON.parse(pairs[2][1]);
-            if (parsed?.id) setUser(parsed);
+            if (parsed?.id) {
+              setUser(parsed);
+              hasCachedUser = true;
+            }
           } catch {
             // Ignore corrupted local guest cache
           }
+        }
+
+        // Unblock the UI immediately when we have a cached user; verify session in background.
+        if (active && hasCachedUser) {
+          setLoading(false);
         }
 
         if (stored.accessToken || stored.refreshToken) {
           if (!stored.accessToken && stored.refreshToken) {
             await refreshAuthTokens();
           }
-          const me = await apiFetch<{ user: any }>('/api/auth/me').catch(() => null);
+          const me = await apiFetch<{ user: any }>('/api/auth/me', {}, { timeoutMs: 6000 }).catch(() => null);
           if (active && me?.user) {
             const next = await saveAuthSession({ user: me.user });
             if (next) setUser(next);
-            await syncRemoteProfile();
+            void syncRemoteProfile();
           }
         }
       } finally {

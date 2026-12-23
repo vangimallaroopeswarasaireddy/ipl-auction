@@ -242,8 +242,11 @@ export function PlayersScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         columnWrapperStyle={numColumns > 1 ? { gap: 10 } : undefined}
-        initialNumToRender={16}
-        maxToRenderPerBatch={20}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        updateCellsBatchingPeriod={50}
+        removeClippedSubviews
         renderItem={({ item }) => {
           const retained = retentionLookup.get(item.id);
           const theme = retained ? TEAM_THEME[retained.teamId] : null;

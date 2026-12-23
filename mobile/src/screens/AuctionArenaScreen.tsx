@@ -111,20 +111,26 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
   const isAuctionPaused = room?.status === 'paused' || live?.status === 'paused';
 
   useEffect(() => {
-    const tick = () => {
-      if (!live) return;
-      if (isAuctionPaused && live.pausedRemainingMs != null) {
-        setSecondsLeft(clampTimer(live.pausedRemainingMs / 1000, totalTimerSec));
-        return;
+    if (!live) return undefined;
+    if (isAuctionPaused || live.status !== 'bidding') {
+      if (live.pausedRemainingMs != null) {
+        const pausedVal = Number(clampTimer(live.pausedRemainingMs / 1000, totalTimerSec).toFixed(1));
+        setSecondsLeft((prev) => (prev === pausedVal ? prev : pausedVal));
+      } else {
+        setSecondsLeft((prev) => (prev === 0 ? prev : 0));
       }
+      return undefined;
+    }
+
+    const tick = () => {
       const now =
         activeServer === SERVER_LOCAL ? Date.now() : getSyncedServerTime();
-      const remSec = Math.max(0, ((live.timerEndsAt || now) - now) / 1000);
-      setSecondsLeft(clampTimer(remSec, totalTimerSec));
+      const remSec = Number(clampTimer(Math.max(0, ((live.timerEndsAt || now) - now) / 1000), totalTimerSec).toFixed(1));
+      setSecondsLeft((prev) => (prev === remSec ? prev : remSec));
     };
 
     tick();
-    const id = setInterval(tick, 200);
+    const id = setInterval(tick, 250);
     return () => clearInterval(id);
   }, [live, isAuctionPaused, activeServer, totalTimerSec]);
 
