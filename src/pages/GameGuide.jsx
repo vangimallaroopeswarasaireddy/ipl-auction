@@ -340,13 +340,13 @@ const GameGuide = () => {
                       </div>
 
                       <div className="space-y-2 mb-4 text-xs font-mono">
-                        <div className="flex justify-between border-b border-white/5 pb-1">
-                          <span className="text-gray-400">Purse</span>
-                          <span className="text-slate-300 font-bold">{mode.budget}</span>
+                        <div className="flex justify-between items-start gap-3 border-b border-white/5 pb-1">
+                          <span className="text-gray-400 shrink-0">Purse</span>
+                          <span className="text-slate-300 font-bold text-right">{mode.budget}</span>
                         </div>
-                        <div className="flex justify-between border-b border-white/5 pb-1">
-                          <span className="text-gray-400">Squad</span>
-                          <span className="text-white font-medium">{mode.squad}</span>
+                        <div className="flex justify-between items-start gap-3 border-b border-white/5 pb-1">
+                          <span className="text-gray-400 shrink-0">Squad</span>
+                          <span className="text-white font-medium text-right">{mode.squad}</span>
                         </div>
                         <div className="flex justify-between border-b border-white/5 pb-1">
                           <span className="text-gray-400">Overseas</span>
