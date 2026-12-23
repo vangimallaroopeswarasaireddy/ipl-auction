@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth, formatAuthError } from "../contexts/AuthContext";
 import { useAuction } from "../contexts/AuctionContext";
 import {
   goOfflineAllServers,
@@ -61,6 +61,7 @@ import PageBackground from "../components/PageBackground";
 import PanelSurface from "../components/PanelSurface";
 import { AuctionMobileBannerAd } from "../components/AdSlot";
 import OnboardingQuickGuide from "../components/OnboardingQuickGuide";
+import GoogleSignInButton from "../components/GoogleSignInButton";
 import useDocumentTitle from "../hooks/useDocumentTitle";
 import {
   computeTeamSpent,
@@ -341,7 +342,8 @@ const LandingPage = () => {
   const [expandedSession, setExpandedSession] = useState(null);
   const [sessionToDelete, setSessionToDelete] = useState(null);
 
-
+  const [isGuestMode, setIsGuestMode] = useState(false);
+  const [guestName, setGuestName] = useState("");
   const [cooldownRemaining, setCooldownRemaining] = useState(0);
 
   useEffect(() => {
@@ -363,7 +365,7 @@ const LandingPage = () => {
     return () => clearInterval(interval);
   }, []);
 
-  const { user, ensureCloudSession } = useAuth();
+  const { user, loginWithGoogle, loginAsGuest, logout } = useAuth();
   const { createRoom, joinRoomDb } = useAuction();
   const navigate = useNavigate();
 
@@ -453,9 +455,8 @@ const LandingPage = () => {
     try {
       setIsSubmitting(true);
       setError("");
-      const cloudUser = await ensureCloudSession(user?.displayName || "Manager");
-      const displayName = cloudUser?.displayName || user?.displayName || "Manager";
-      const resolvedServer = await joinRoomDb(room.id, cloudUser.uid, {
+      const displayName = user?.displayName || "Manager";
+      const resolvedServer = await joinRoomDb(room.id, user.uid, {
         name: displayName,
         team: "",
       });
@@ -630,7 +631,45 @@ const LandingPage = () => {
     }
   };
 
+  const handleGuestSignIn = async (e) => {
+    e.preventDefault();
+    const cleanName = guestName.trim();
+    if (cleanName.length < 2) {
+      setError("Enter at least 2 characters for your manager name.");
+      return;
+    }
+    setError("");
+    setIsSubmitting(true);
+    try {
+      await loginAsGuest(cleanName);
+    } catch (authErr) {
+      setError(formatAuthError(authErr));
+      setTimeout(() => setError(""), 4000);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
+  const handleGoogleSignIn = useCallback(
+    async (credential) => {
+      setIsSubmitting(true);
+      setError("");
+      try {
+        await loginWithGoogle(credential);
+      } catch (authErr) {
+        setError(formatAuthError(authErr));
+        setTimeout(() => setError(""), 5000);
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [loginWithGoogle],
+  );
+
+  const handleGoogleError = useCallback((googleError) => {
+    setError(formatAuthError(googleError));
+    setTimeout(() => setError(""), 5000);
+  }, []);
 
   const handleStartSoloAuction = async (e) => {
     e.preventDefault();
@@ -688,11 +727,10 @@ const LandingPage = () => {
           }
         }
 
-        const cloudUser = await ensureCloudSession(user?.displayName || "Manager");
         const result = await createRoom(
           null,
-          cloudUser.uid,
-          { name: cloudUser.displayName || displayName, team: selectedTeam },
+          user.uid,
+          { name: displayName, team: selectedTeam },
           auctionType,
           isPublicRoom,
           selectedServer,
@@ -710,9 +748,8 @@ const LandingPage = () => {
           return;
         }
         const code = normalizeRoomCode(roomCode);
-        const cloudUser = await ensureCloudSession(user?.displayName || "Manager");
-        const resolvedServer = await joinRoomDb(code, cloudUser.uid, {
-          name: cloudUser.displayName || displayName,
+        const resolvedServer = await joinRoomDb(code, user.uid, {
+          name: displayName,
           team: "",
         });
         const actualServer = resolvedServer || selectedServer;
@@ -729,7 +766,186 @@ const LandingPage = () => {
     }
   };
 
-  // ─── Open Auction Hub (No Sign-In / Registration Required) ───
+  // ─── Not Signed In: Show Google / Guest Login ───
+  if (!user) {
+    return (
+      <div className="relative min-h-screen bg-transparent flex flex-col font-sans text-white overflow-x-clip">
+        <PageBackground />
+
+        <div className="relative z-50 w-full">
+          <Navbar />
+        </div>
+        <main id="main-content" className="relative w-full flex-1 flex flex-col items-center justify-start pt-6 sm:pt-8 px-3 sm:px-4 z-10 pb-20 sm:pb-32">
+
+        <div className="text-center mb-3 sm:mb-4 z-10 relative max-w-2xl px-2 sm:px-4 mt-1 sm:mt-2">
+          <h1 className="sr-only">
+            IPL Auction - Real-Time Multi-Platform Cricket Auction Simulator
+          </h1>
+
+          <div className="hero-eyebrow-gradient text-[clamp(1.25rem,2.8vw,2.35rem)] font-pixel leading-none text-balance bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/60">
+            CREATE YOUR
+          </div>
+          <div className="text-[clamp(2.1rem,5.6vw,3.85rem)] font-pixel leading-none uppercase text-balance mt-0.5 sm:mt-1 drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)]">
+            AUCTION ROOM
+          </div>
+
+          <p className="text-xs sm:text-[13px] text-slate-400 font-pixel max-w-lg mx-auto mt-2 leading-relaxed px-1">
+            The ultimate multiplayer IPL auction simulator and game. Host live
+            IPL mega auctions with friends in real-time, choose your favorite
+            franchise, bid strategically, and build a championship T20 squad.
+          </p>
+
+          {/* Micro Step Indicators */}
+          <div className="glisse-step-chip inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2.5 mt-2.5 sm:mt-3 px-3.5 py-1.5 rounded-full text-[8.5px] sm:text-[9.5px] font-black tracking-wider sm:tracking-widest text-slate-300 uppercase select-none">
+            <span className="hover:text-slate-200 transition-colors">
+              ① Create Room
+            </span>
+            <span className="text-white/20">➔</span>
+            <span className="hover:text-slate-200 transition-colors">
+              ② Invite Friends
+            </span>
+            <span className="text-white/20">➔</span>
+            <span className="hover:text-slate-200 transition-colors">
+              ③ Start Bidding
+            </span>
+          </div>
+        </div>
+
+        <PanelSurface className="mt-2 sm:mt-3">
+          <div className="bg-transparent rounded-[1.8rem] grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch divide-y lg:divide-y-0 lg:divide-x divide-white/10 overflow-hidden">
+            {/* Left Side: Live Activity Feed */}
+            <div className="lg:col-span-7 w-full flex flex-col p-6 md:p-8 relative">
+              <AuctionActivityFeed stats={auctionStats} streamStatus={streamStatus} />
+            </div>
+
+            {/* Right Side: Welcome Login Form */}
+            <div className="lg:col-span-5 w-full p-8 md:p-10 flex flex-col items-center justify-center">
+              <h2 className="text-xl font-black uppercase tracking-tight mb-1">
+                {isGuestMode ? "Guest Access" : "Welcome, IPL Fan"}
+              </h2>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-6">
+                {isGuestMode
+                  ? "Enter a name to join"
+                  : "Sign in to enter the auction hub"}
+              </p>
+
+              {!isGuestMode ? (
+                <div className="w-full space-y-3.5">
+                  <GoogleSignInButton
+                    onCredential={handleGoogleSignIn}
+                    onError={handleGoogleError}
+                    width={300}
+                    disabled={isSubmitting}
+                  />
+
+                  {isSubmitting && (
+                    <div className="flex items-center justify-center gap-2 text-[10px] font-black uppercase tracking-widest text-gray-400">
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Signing in...</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-3 py-1">
+                    <div className="flex-1 border-t border-white/15" />
+                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest italic shrink-0">
+                      Or jump straight in
+                    </span>
+                    <div className="flex-1 border-t border-white/15" />
+                  </div>
+
+                  <Button
+                    disabled={isSubmitting}
+                    size="lg"
+                    icon={<Users size={16} />}
+                    className="glisse-btn-full"
+                    style={{ height: 48 }}
+                    onClick={() => {
+                      setError("");
+                      setIsGuestMode(true);
+                    }}
+                  >
+                    <span className="font-black uppercase tracking-[0.16em] text-xs">
+                      Join as Guest
+                    </span>
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleGuestSignIn} className="w-full space-y-4">
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="guest-manager-name"
+                      className="block text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1"
+                    >
+                      Your Manager Name
+                    </label>
+                    <Input
+                      id="guest-manager-name"
+                      type="text"
+                      value={guestName}
+                      onValueChange={setGuestName}
+                      minLength={2}
+                      maxLength={50}
+                      placeholder="e.g. MS Dhoni"
+                      size="lg"
+                      className="glisse-input-full"
+                      autoFocus
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    variant="filled"
+                    size="lg"
+                    loading={isSubmitting}
+                    disabled={isSubmitting}
+                    className="glisse-btn-full"
+                    style={{ height: 48 }}
+                  >
+                    <span className="inline-flex items-center gap-2 font-black uppercase tracking-[0.16em] text-xs">
+                      <span>Start Auction Hub</span>
+                      {!isSubmitting && <ChevronRight size={16} />}
+                    </span>
+                  </Button>
+
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setError("");
+                      setIsGuestMode(false);
+                    }}
+                    className="w-full text-[9px] font-black text-gray-400 hover:text-white uppercase tracking-[0.3em] transition-colors mt-2 cursor-pointer"
+                  >
+                    ← Back to Sign-In Options
+                  </button>
+                </form>
+              )}
+
+              {error && (
+                <p className="mt-4 text-xs text-red-500 font-bold text-center">{error}</p>
+              )}
+
+              <p className="mt-5 text-[11px] text-gray-400 text-center leading-relaxed max-w-xs">
+                By continuing, you confirm you are at least 13 years old and acknowledge our{' '}
+                <Link to="/terms" className="text-gray-200 underline hover:text-white">Terms</Link>{' '}
+                and{' '}
+                <Link to="/privacy" className="text-gray-200 underline hover:text-white">Privacy Policy</Link>.
+              </p>
+            </div>
+          </div>
+        </PanelSurface>
+
+        <Suspense fallback={null}>
+          <CommunitySection />
+        </Suspense>
+
+        <Footer />
+      </main>
+    </div>
+  );
+}
+
+  // ─── Signed In: Show Create / Join / History ───
   return (
     <div className="relative min-h-screen bg-transparent flex flex-col font-sans text-white overflow-x-clip">
       <PageBackground />
@@ -871,6 +1087,12 @@ const LandingPage = () => {
                 >
                   Profile
                 </Link>
+                <button
+                  onClick={logout}
+                  className="px-2.5 py-1 bg-white/5 hover:bg-red-500/20 border border-white/10 hover:border-red-500/30 rounded-lg text-[9px] font-black text-gray-400 hover:text-red-400 uppercase tracking-widest transition-all cursor-pointer"
+                >
+                  Logout
+                </button>
               </div>
             </div>
 

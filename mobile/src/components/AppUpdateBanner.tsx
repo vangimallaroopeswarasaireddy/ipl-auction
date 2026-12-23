@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import {
   applyDownloadedAppUpdate,
@@ -10,11 +11,12 @@ import { useAppTheme } from '../theme/ThemeProvider';
 
 /**
  * Automatically checks for and downloads Expo OTA updates on app launch and
- * whenever the app returns to the foreground, showing a slim restart bar when
- * a new version is ready.
+ * whenever the app returns to the foreground, showing a slim restart bar cleanly
+ * below the device status bar / notch when a new version is ready.
  */
 export function AppUpdateBanner() {
   const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const [readyMessage, setReadyMessage] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   const checkingRef = useRef(false);
@@ -60,7 +62,16 @@ export function AppUpdateBanner() {
   };
 
   return (
-    <View style={[styles.banner, { backgroundColor: colors.primary, borderColor: colors.accent }]}>
+    <View
+      style={[
+        styles.banner,
+        {
+          backgroundColor: colors.primary,
+          borderColor: colors.accent,
+          paddingTop: Math.max(insets.top, 8) + 6,
+        },
+      ]}
+    >
       <Ionicons name="cloud-download-outline" size={18} color="#FFF" />
       <Text style={styles.text} numberOfLines={2}>
         {readyMessage}
@@ -84,7 +95,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingBottom: 10,
     borderBottomWidth: 1,
   },
   text: {

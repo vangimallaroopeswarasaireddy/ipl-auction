@@ -43,6 +43,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
     updateDisplayName,
     setFavoriteTeam,
     setNotificationsEnabled,
+    logout,
   } = useAuth();
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
@@ -145,7 +146,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
                   {user?.displayName || 'Manager'}
                 </Text>
                 <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                  Instant Access • No Sign-In Required
+                  {user?.email || (user?.isAnonymous ? 'Guest Session' : 'Google Account')}
                 </Text>
               </View>
               <TeamCrestBadge teamId={favoriteTeam} size="md" />
@@ -295,6 +296,25 @@ export function ProfileSettingsScreen({ navigation }: any) {
                 </Text>
               </TouchableOpacity>
             </View>
+
+            <TouchableOpacity
+              onPress={logout}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                paddingVertical: 12,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: 'rgba(239,68,68,0.35)',
+                backgroundColor: 'rgba(239,68,68,0.1)',
+                marginTop: 4,
+              }}
+            >
+              <Ionicons name="log-out-outline" size={18} color="#EF4444" />
+              <Text style={{ color: '#EF4444', fontSize: 13, fontWeight: '800' }}>Sign Out</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Notifications Inbox */}

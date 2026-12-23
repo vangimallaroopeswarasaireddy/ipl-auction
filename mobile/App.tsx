@@ -11,6 +11,7 @@ import { NetworkProvider } from './src/contexts/NetworkContext';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { AuctionProvider } from './src/contexts/AuctionContext';
 import { AppUpdateBanner } from './src/components/AppUpdateBanner';
+import { AuthScreen } from './src/screens/AuthScreen';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { PlayersScreen } from './src/screens/PlayersScreen';
 import { TeamsScreen } from './src/screens/TeamsScreen';
@@ -63,7 +64,7 @@ function MainTabs() {
 }
 
 function RootNavigator() {
-  const { loading } = useAuth();
+  const { user, loading } = useAuth();
   const { colors, isDark } = useAppTheme();
 
   if (loading) {
@@ -86,14 +87,20 @@ function RootNavigator() {
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <AppUpdateBanner />
       <NavigationContainer>
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="MainTabs" component={MainTabs} />
-          <Stack.Screen name="Lobby" component={LobbyScreen} />
-          <Stack.Screen name="AuctionArena" component={AuctionArenaScreen} />
-          <Stack.Screen name="Summary" component={SummaryScreen} />
-          <Stack.Screen name="AboutSupport" component={AboutSupportScreen} />
-          <Stack.Screen name="Admin" component={AdminScreen} />
-        </Stack.Navigator>
+        {!user ? (
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="Auth" component={AuthScreen} />
+          </Stack.Navigator>
+        ) : (
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="MainTabs" component={MainTabs} />
+            <Stack.Screen name="Lobby" component={LobbyScreen} />
+            <Stack.Screen name="AuctionArena" component={AuctionArenaScreen} />
+            <Stack.Screen name="Summary" component={SummaryScreen} />
+            <Stack.Screen name="AboutSupport" component={AboutSupportScreen} />
+            <Stack.Screen name="Admin" component={AdminScreen} />
+          </Stack.Navigator>
+        )}
       </NavigationContainer>
     </>
   );

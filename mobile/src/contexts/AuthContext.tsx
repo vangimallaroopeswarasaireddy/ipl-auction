@@ -4,7 +4,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MOBILE_CONFIG } from '../config/env';
 import {
   apiFetch,
+  clearAuthSession,
   getAccessToken,
+  getRefreshToken,
   loadStoredSession,
   MobileUser,
   refreshAuthTokens,
@@ -22,50 +24,56 @@ const NOTIF_PREF_KEY = 'ipl_auction_mobile_notif_enabled';
 const LOCAL_MANAGER_KEY = 'ipl_auction_mobile_local_manager';
 
 interface AuthContextValue {
-  user: MobileUser;
+  user: MobileUser | null;
   loading: boolean;
   favoriteTeam: string;
   notificationsEnabled: boolean;
   expoPushToken: string | null;
   pushStatus: string;
+  loginWithGoogleIdToken: (idToken: string) => Promise<MobileUser>;
+  loginAsGuest: (displayName: string) => Promise<MobileUser>;
   ensureCloudSession: (displayName?: string) => Promise<MobileUser>;
   updateDisplayName: (displayName: string) => Promise<void>;
   setFavoriteTeam: (teamId: string) => Promise<void>;
   setNotificationsEnabled: (enabled: boolean) => Promise<string>;
+  logout: () => Promise<void>;
 }
-
-function buildDefaultLocalManager(displayName = 'Manager', existingId?: string): MobileUser {
-  const id =
-    existingId ||
-    `local_guest_${Platform.OS}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-  return {
-    id,
-    uid: id,
-    displayName: displayName.trim() || 'Manager',
-    email: null,
-    isAnonymous: true,
-    isGuest: true,
-    roles: ['user'],
-  };
-}
-
-const DEFAULT_USER = buildDefaultLocalManager('Manager', 'local_guest_boot');
 
 const AuthContext = createContext<AuthContextValue>({
-  user: DEFAULT_USER,
-  loading: false,
+  user: null,
+  loading: true,
   favoriteTeam: 'MI',
   notificationsEnabled: true,
   expoPushToken: null,
   pushStatus: 'idle',
-  ensureCloudSession: async () => DEFAULT_USER,
+  loginWithGoogleIdToken: async () => {
+    throw new Error('AuthProvider not mounted');
+  },
+  loginAsGuest: async () => {
+    throw new Error('AuthProvider not mounted');
+  },
+  ensureCloudSession: async () => {
+    throw new Error('AuthProvider not mounted');
+  },
   updateDisplayName: async () => {},
   setFavoriteTeam: async () => {},
   setNotificationsEnabled: async () => 'idle',
+  logout: async () => {},
 });
 
+export function formatMobileAuthError(err: any): string {
+  const code = err?.code || '';
+  if (code === 'NETWORK_ERROR' || err?.status === 0) {
+    return 'Cannot reach the IPL Auction backend server. Check your internet connection.';
+  }
+  if (err?.status === 429) {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
+  return err?.message || 'Sign-in failed. Please try again.';
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<MobileUser>(DEFAULT_USER);
+  const [user, setUser] = useState<MobileUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [favoriteTeam, setFavoriteTeamState] = useState('MI');
   const [notificationsEnabled, setNotificationsEnabledState] = useState(true);
@@ -88,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setNotificationsEnabledState(Boolean(remoteProfile.notifications_enabled));
       }
     } catch {
-      // Offline or local-only manager session
+      // Offline or local-only guest session
     }
   }, [setMode]);
 
@@ -110,21 +118,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const stored = await loadStoredSession();
         if (active && stored.user) {
           setUser(stored.user);
-        } else {
-          let localUser: MobileUser | null = null;
-          if (pairs[2]?.[1]) {
-            try {
-              const parsed = JSON.parse(pairs[2][1]);
-              if (parsed?.id) localUser = parsed;
-            } catch {
-              // Ignore corrupted local manager cache
-            }
+        } else if (active && pairs[2]?.[1]) {
+          try {
+            const parsed = JSON.parse(pairs[2][1]);
+            if (parsed?.id) setUser(parsed);
+          } catch {
+            // Ignore corrupted local guest cache
           }
-          if (!localUser) {
-            localUser = buildDefaultLocalManager('Manager');
-            await AsyncStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(localUser)).catch(() => {});
-          }
-          if (active) setUser(localUser);
         }
 
         if (stored.accessToken || stored.refreshToken) {
@@ -148,14 +148,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [syncRemoteProfile]);
 
-  /**
-   * Transparently provisions a backend guest session when the user enters a
-   * cloud/multiplayer room so no sign-in or registration screen is ever required.
-   */
+  const loginWithGoogleIdToken = async (idToken: string) => {
+    const cleanToken = String(idToken || '').trim();
+    if (!cleanToken) {
+      throw new Error('Google Sign-In did not return an ID token.');
+    }
+    const res = await apiFetch<{ accessToken: string; refreshToken: string; user: any }>(
+      '/api/auth/google',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          credential: cleanToken,
+          platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        }),
+      }
+    );
+    const saved = await saveAuthSession({
+      accessToken: res.accessToken,
+      refreshToken: res.refreshToken,
+      user: res.user,
+    });
+    if (!saved) throw new Error('Failed to store Google user session');
+    setUser(saved);
+    await AsyncStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(saved)).catch(() => {});
+    await syncRemoteProfile();
+    return saved;
+  };
+
+  const loginAsGuest = async (displayName: string) => {
+    const cleanName = displayName.trim() || 'Manager';
+    if (!MOBILE_CONFIG.isBackendConfigured) {
+      const offlineUser: MobileUser = {
+        id: `local_guest_${Date.now()}`,
+        uid: `local_guest_${Date.now()}`,
+        displayName: cleanName,
+        email: null,
+        isAnonymous: true,
+        isGuest: true,
+        roles: ['user'],
+      };
+      setUser(offlineUser);
+      await AsyncStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(offlineUser)).catch(() => {});
+      return offlineUser;
+    }
+
+    const res = await apiFetch<{ accessToken: string; refreshToken: string; user: any }>(
+      '/api/auth/guest',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          displayName: cleanName,
+          platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        }),
+      }
+    );
+    const saved = await saveAuthSession({
+      accessToken: res.accessToken,
+      refreshToken: res.refreshToken,
+      user: res.user,
+    });
+    if (!saved) throw new Error('Failed to start guest session');
+    setUser(saved);
+    await AsyncStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(saved)).catch(() => {});
+    return saved;
+  };
+
   const ensureCloudSession = useCallback(
     async (displayName?: string): Promise<MobileUser> => {
       const cleanName = (displayName || user?.displayName || 'Manager').trim() || 'Manager';
-      if (!MOBILE_CONFIG.isBackendConfigured) {
+      if (!MOBILE_CONFIG.isBackendConfigured && user) {
         return user;
       }
 
@@ -164,34 +225,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return user;
       }
 
-      const res = await apiFetch<{ accessToken: string; refreshToken: string; user: any }>(
-        '/api/auth/guest',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            displayName: cleanName,
-            platform: Platform.OS === 'ios' ? 'ios' : 'android',
-          }),
-        }
-      );
-      const saved = await saveAuthSession({
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
-        user: res.user,
-      });
-      if (!saved) {
-        return user;
-      }
-      setUser(saved);
-      await AsyncStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(saved)).catch(() => {});
-      return saved;
+      return loginAsGuest(cleanName);
     },
     [user]
   );
 
   const updateDisplayName = async (displayName: string) => {
     const cleanName = displayName.trim();
-    if (!cleanName) return;
+    if (!cleanName || !user) return;
     if (!user.id.startsWith('local_guest_')) {
       await saveUserProfile({
         displayName: cleanName,
@@ -243,6 +284,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user?.uid, expoPushToken]
   );
 
+  const logout = async () => {
+    if (expoPushToken) {
+      await disablePushNotifications(expoPushToken);
+    }
+    const rt = await getRefreshToken();
+    if (rt) {
+      await apiFetch('/api/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: rt }),
+      }).catch(() => {});
+    }
+    await AsyncStorage.removeItem(LOCAL_MANAGER_KEY).catch(() => {});
+    await clearAuthSession();
+    setUser(null);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -252,10 +309,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         notificationsEnabled,
         expoPushToken,
         pushStatus,
+        loginWithGoogleIdToken,
+        loginAsGuest,
         ensureCloudSession,
         updateDisplayName,
         setFavoriteTeam,
         setNotificationsEnabled,
+        logout,
       }}
     >
       {children}
