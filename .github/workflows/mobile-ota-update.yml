@@ -6,6 +6,7 @@ on:
     paths:
       - "mobile/**"
       - "shared/**"
+      - ".github/workflows/mobile-ota-update.yml"
   workflow_dispatch:
     inputs:
       branch:
