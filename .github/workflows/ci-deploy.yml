@@ -93,7 +93,7 @@ jobs:
           VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build
       - name: Upload Verified Web Dist Bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ipl-auction-web-dist
           path: dist/
