@@ -298,7 +298,7 @@ const Lobby = () => {
     setActionError(null);
     try {
       if (!isJoined) {
-        await joinRoomDb(id, user.uid, { name: user.displayName || 'Manager', team: teamId }, server);
+        await joinRoomDb(id, user.uid, { name: user.displayName || 'IPL Fan', team: teamId }, server);
       } else {
         await updatePlayerTeam(id, user.uid, teamId);
       }
@@ -318,7 +318,7 @@ const Lobby = () => {
     e.preventDefault();
     const cleanName = guestName.trim();
     if (cleanName.length < 2) {
-      setActionError('Enter at least 2 characters for your manager name.');
+      setActionError('Enter at least 2 characters for your IPL Fan name.');
       return;
     }
     setIsUpdatingSettings(true);

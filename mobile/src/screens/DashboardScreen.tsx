@@ -93,7 +93,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
         await createLocalSoloRoom({
           roomId,
           userId: user.uid,
-          displayName: user.displayName || 'Manager',
+          displayName: user.displayName || 'IPL Fan',
           teamId: selectedTeam,
           auctionType,
           initialStatus: 'waiting',
@@ -103,7 +103,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
         const cloudUser = await ensureCloudSession(user.displayName);
         const res = await createAiCloudRoom({
           userId: cloudUser.uid,
-          displayName: cloudUser.displayName || 'Manager',
+          displayName: cloudUser.displayName || 'IPL Fan',
           teamId: selectedTeam,
           auctionType,
         });
@@ -114,7 +114,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
         const res = await createCloudRoom({
           roomId: targetRoomId,
           userId: cloudUser.uid,
-          displayName: cloudUser.displayName || 'Manager',
+          displayName: cloudUser.displayName || 'IPL Fan',
           teamId: selectedTeam,
           auctionType,
           isPublic,
@@ -143,7 +143,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
       const srv = await joinCloudRoom({
         roomId: cleanCode,
         userId: cloudUser.uid,
-        displayName: cloudUser.displayName || 'Manager',
+        displayName: cloudUser.displayName || 'IPL Fan',
         serverHint,
       });
       navigation.navigate('Lobby', { roomId: cleanCode, server: srv });
@@ -167,7 +167,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
           <View>
             <Text style={[styles.kicker, { color: colors.accent }]}>{APP_NAME.toUpperCase()}</Text>
             <Text style={[styles.title, { color: colors.text }]}>
-              Welcome, {user?.displayName || 'Manager'}
+              Welcome, {user?.displayName || 'IPL Fan'}
             </Text>
           </View>
           <View style={styles.headerActions}>

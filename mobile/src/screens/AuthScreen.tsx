@@ -138,7 +138,7 @@ export function AuthScreen() {
     setNotice(null);
     const clean = guestName.trim();
     if (clean.length < 2) {
-      setError('Please enter a manager name (at least 2 characters).');
+      setError('Please enter your IPL Fan name (at least 2 characters).');
       return;
     }
     setBusy(true);
@@ -244,7 +244,7 @@ export function AuthScreen() {
             </View>
 
             <View style={styles.field}>
-              <Text style={[styles.label, { color: colors.textMuted }]}>GUEST MANAGER NAME</Text>
+              <Text style={[styles.label, { color: colors.textMuted }]}>GUEST IPL FAN NAME</Text>
               <TextInput
                 value={guestName}
                 onChangeText={setGuestName}

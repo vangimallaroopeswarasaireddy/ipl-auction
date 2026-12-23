@@ -75,7 +75,7 @@ export function normalizeUser(rawUser) {
     ...rawUser,
     id,
     uid: id,
-    displayName: rawUser.displayName || rawUser.display_name || 'Manager',
+    displayName: rawUser.displayName || rawUser.display_name || 'IPL Fan',
     authProvider,
     isAnonymous: isGuest,
     isGuest,

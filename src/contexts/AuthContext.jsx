@@ -159,7 +159,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const loginAsGuest = useCallback(async (displayName) => {
-    const cleanName = (displayName || '').trim() || 'Guest Manager';
+    const cleanName = (displayName || '').trim() || 'IPL Fan';
 
     const res = await apiFetch('/api/auth/guest', {
       method: 'POST',
@@ -204,7 +204,7 @@ export const AuthProvider = ({ children }) => {
     const cleanName =
       (displayName || '').trim() ||
       cleanEmail.split('@')[0] ||
-      'Manager';
+      'IPL Fan';
 
     const res = await apiFetch('/api/auth/register', {
       method: 'POST',

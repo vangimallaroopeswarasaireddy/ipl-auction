@@ -37,7 +37,7 @@ export async function convertLobbyToSolo({
     roomId: soloRoomId,
     humanUser: {
       uid: user.uid,
-      displayName: currentUserPlayer?.name || user.displayName || 'Manager',
+      displayName: currentUserPlayer?.name || user.displayName || 'IPL Fan',
       team: currentUserPlayer?.team,
     },
     auctionType: currentAuction?.auctionType || 'mega',

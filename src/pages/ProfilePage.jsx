@@ -119,7 +119,7 @@ export default function ProfilePage() {
     e.preventDefault();
     const trimmedName = displayName.trim();
     if (trimmedName.length < 2) {
-      setProfileError('Manager name must be at least 2 characters.');
+      setProfileError('IPL Fan name must be at least 2 characters.');
       return;
     }
     setSavingProfile(true);

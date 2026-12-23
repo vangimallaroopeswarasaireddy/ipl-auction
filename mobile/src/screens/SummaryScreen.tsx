@@ -351,7 +351,7 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
                       <TeamCrestBadge teamId={team.teamId || 'MI'} size="md" />
                       <View style={styles.flex}>
                         <Text style={[styles.teamTitle, { color: colors.text }]}>
-                          #{rankIdx + 1} • {team.teamId} ({team.teamName || botMeta?.name || 'Manager'})
+                          #{rankIdx + 1} • {team.teamId} ({team.teamName || botMeta?.name || 'IPL Fan'})
                         </Text>
                         <Text style={[styles.teamMeta, { color: colors.textMuted }]}>
                           {team.enrichedSquad.length} players • {countOverseas(team.enrichedSquad)} OS • Spent ₹

@@ -100,7 +100,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
     }
     try {
       await updateDisplayName(displayName);
-      setSavedMsg('Manager name saved.');
+      setSavedMsg('IPL Fan name saved.');
       setTimeout(() => setSavedMsg(null), 3000);
     } catch (e: any) {
       setNameErr(e?.message || 'Could not update display name.');
@@ -143,7 +143,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
             <View style={styles.rowBetween}>
               <View>
                 <Text style={[styles.cardHeading, { color: colors.text }]}>
-                  {user?.displayName || 'Manager'}
+                  {user?.displayName || 'IPL Fan'}
                 </Text>
                 <Text style={[styles.cardSub, { color: colors.textMuted }]}>
                   {user?.email || (user?.isAnonymous ? 'Guest Session' : 'Google Account')}

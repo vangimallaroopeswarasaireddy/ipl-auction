@@ -171,7 +171,7 @@ const AuctionSummary = () => {
             setDbAuction({
               id: localData.id,
               hostId: localData.players?.[0]?.id || 'solo_host',
-              hostName: localData.players?.[0]?.name || 'Manager',
+              hostName: localData.players?.[0]?.name || 'IPL Fan',
               status: localData.status || 'completed',
               auctionType: localData.auctionType || 'mega',
               squadLimit: localData.squadLimit || 25,

@@ -149,7 +149,7 @@ function mapSnapshotToRoom(snap: any): AuctionRoomState | null {
   const players = participants.map((p: any) => ({
     id: p.is_bot ? p.id : p.user_id || p.id,
     participantId: p.id,
-    name: p.participant_name || p.teamName || 'Manager',
+    name: p.participant_name || p.teamName || 'IPL Fan',
     team: p.team_id || p.teamId,
     isHost: Boolean(p.is_host),
     isBot: Boolean(p.is_bot),
@@ -173,7 +173,7 @@ function mapSnapshotToRoom(snap: any): AuctionRoomState | null {
   const messages = Array.isArray(snap.messages)
     ? snap.messages.map((m: any) => ({
         id: m.id,
-        sender: m.sender || m.sender_name || 'Manager',
+        sender: m.sender || m.sender_name || 'IPL Fan',
         senderId: m.senderId || m.user_id,
         teamId: m.teamId || m.team_id || null,
         type: m.type || m.message_type || 'chat',

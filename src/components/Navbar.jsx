@@ -98,12 +98,12 @@ const Navbar = () => {
             <Button
               onClick={logout}
               size="md"
-              aria-label={`Sign out ${user.displayName || user.email || 'Manager'}`}
-              title={`Signed in as ${user.displayName || user.email || 'Manager'} — Sign out`}
+              aria-label={`Sign out ${user.displayName || user.email || 'IPL Fan'}`}
+              title={`Signed in as ${user.displayName || user.email || 'IPL Fan'} — Sign out`}
               className="hidden sm:inline-flex"
             >
               <span className="max-w-[90px] truncate text-xs font-semibold">
-                {user.displayName || 'Manager'}
+                {user.displayName || 'IPL Fan'}
               </span>
               <LogOut size={12} style={{ marginLeft: 4 }} />
             </Button>

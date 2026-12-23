@@ -54,7 +54,7 @@ const FeedbackModal = () => {
     try {
       const isGuest = user?.isAnonymous || user?.isGuest;
       const userEmail = user?.email || (email.trim() || undefined);
-      const userName = user?.displayName || (isGuest ? 'Guest Manager' : 'Anonymous');
+      const userName = user?.displayName || (isGuest ? 'IPL Fan' : 'Anonymous');
       const finalRating = Math.max(1, Math.min(5, Number(rating) || 1));
 
       await apiFetch('/api/feedback', {
@@ -249,7 +249,7 @@ const FeedbackModal = () => {
                             )}
                             <div>
                               <span className="text-[9px] font-black text-white block uppercase tracking-wider leading-none">
-                                {user.displayName || 'Guest Manager'}
+                                {user.displayName || 'IPL Fan'}
                               </span>
                               <span className="text-[7.5px] font-bold text-gray-500 block leading-none mt-0.5">
                                 {user.email || 'Guest Account'}

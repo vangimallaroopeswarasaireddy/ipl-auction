@@ -1185,7 +1185,7 @@ const AuctionRoom = () => {
       setJoiningTeam(selectedTeam.id);
       try {
          await joinRoomDb(id, user.uid, {
-            name: user.displayName || 'Manager',
+            name: user.displayName || 'IPL Fan',
             team: selectedTeam.id
          }, server);
       } catch (err) {

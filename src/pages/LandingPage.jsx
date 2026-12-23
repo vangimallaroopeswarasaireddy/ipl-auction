@@ -113,7 +113,7 @@ const buildLocalHistorySessions = (userId, playersMap = null) =>
         roomId: state.id,
         server: SERVER_LOCAL,
         teamId: humanTeam?.teamId || "",
-        teamName: humanTeam?.teamName || "Manager",
+        teamName: humanTeam?.teamName || "IPL Fan",
         mode: state.auctionType || "mega",
         status: state.status || "active",
         budgetRemaining: humanTeam?.budgetRemaining ?? null,
@@ -455,7 +455,7 @@ const LandingPage = () => {
     try {
       setIsSubmitting(true);
       setError("");
-      const displayName = user?.displayName || "Manager";
+      const displayName = user?.displayName || "IPL Fan";
       const resolvedServer = await joinRoomDb(room.id, user.uid, {
         name: displayName,
         team: "",
@@ -635,7 +635,7 @@ const LandingPage = () => {
     e.preventDefault();
     const cleanName = guestName.trim();
     if (cleanName.length < 2) {
-      setError("Enter at least 2 characters for your manager name.");
+      setError("Enter at least 2 characters for your IPL Fan name.");
       return;
     }
     setError("");
@@ -681,7 +681,7 @@ const LandingPage = () => {
       goOfflineAllServers();
 
       const roomId = generateSoloRoomCode();
-      const displayName = user.displayName || "Manager";
+      const displayName = user.displayName || "IPL Fan";
       const { localAuctionReducer } = await import("../lib/localAuctionEngine");
       const initialState = localAuctionReducer(null, {
         type: "INIT_AUCTION",
@@ -708,7 +708,7 @@ const LandingPage = () => {
 
     setIsSubmitting(true);
     try {
-      const displayName = user.displayName || "Manager";
+      const displayName = user.displayName || "IPL Fan";
 
       if (activeTab === "new") {
         if (!playSolo) {
@@ -876,7 +876,7 @@ const LandingPage = () => {
                       htmlFor="guest-manager-name"
                       className="block text-[9px] font-black text-gray-400 uppercase tracking-widest ml-1"
                     >
-                      Your Manager Name
+                      Your IPL Fan Name
                     </label>
                     <Input
                       id="guest-manager-name"

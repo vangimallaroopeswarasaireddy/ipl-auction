@@ -105,7 +105,7 @@ export function normalizeMobileUser(raw: any): MobileUser | null {
     id,
     uid: id,
     email: raw.email || null,
-    displayName: raw.displayName || raw.display_name || 'Manager',
+    displayName: raw.displayName || raw.display_name || 'IPL Fan',
     authProvider,
     isAnonymous: isGuest,
     isGuest,

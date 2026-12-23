@@ -176,7 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loginAsGuest = async (displayName: string) => {
-    const cleanName = displayName.trim() || 'Manager';
+    const cleanName = displayName.trim() || 'IPL Fan';
     if (!MOBILE_CONFIG.isBackendConfigured) {
       const offlineUser: MobileUser = {
         id: `local_guest_${Date.now()}`,
@@ -215,7 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const ensureCloudSession = useCallback(
     async (displayName?: string): Promise<MobileUser> => {
-      const cleanName = (displayName || user?.displayName || 'Manager').trim() || 'Manager';
+      const cleanName = (displayName || user?.displayName || 'IPL Fan').trim() || 'IPL Fan';
       if (!MOBILE_CONFIG.isBackendConfigured && user) {
         return user;
       }

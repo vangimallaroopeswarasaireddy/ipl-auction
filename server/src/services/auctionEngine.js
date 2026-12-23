@@ -2698,13 +2698,13 @@ export function createAuctionService({ db, config, logger, broadcaster, nowFn = 
     await db.query(
       `INSERT INTO auction_messages (id, auction_id, user_id, sender_name, team_id, message_type, body)
        VALUES ($1, $2, $3, $4, $5, 'chat', $6)`,
-      [msgId, roomId, user.id, user.displayName || 'Manager', partRes.rows[0]?.team_id || null, clean]
+      [msgId, roomId, user.id, user.displayName || 'IPL Fan', partRes.rows[0]?.team_id || null, clean]
     );
     await db.query(`UPDATE auctions SET last_activity_at = $2 WHERE id = $1`, [roomId, new Date(now)]);
 
     emitRoom(roomId, 'chat:message', {
       id: msgId,
-      sender: user.displayName || 'Manager',
+      sender: user.displayName || 'IPL Fan',
       senderId: user.id,
       teamId: partRes.rows[0]?.team_id || null,
       type: 'chat',
@@ -2743,7 +2743,7 @@ export function createAuctionService({ db, config, logger, broadcaster, nowFn = 
         [
           auctionId,
           user.id,
-          user.displayName || payload.hostName || 'Manager',
+          user.displayName || payload.hostName || 'IPL Fan',
           payload.auctionType || 'mega',
           toFiniteNumber(payload.settings?.budget, 120),
           toFiniteNumber(payload.squadLimit, 25),

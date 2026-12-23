@@ -56,7 +56,7 @@ function mapBackendMessage(m) {
   return {
     id: m.id,
     userId: m.senderId || m.user_id || 'system',
-    userName: m.sender || m.sender_name || 'Manager',
+    userName: m.sender || m.sender_name || 'IPL Fan',
     team: m.teamId || m.team_id || null,
     type: m.type === 'chat' ? 'text' : m.type || 'log',
     text: m.text || m.body || '',
@@ -89,7 +89,7 @@ function normalizeBackendSnapshot(snap, currentUserId) {
     return {
       id: p.is_bot ? p.id : (p.user_id || p.id),
       participantId: p.id,
-      name: p.participant_name || p.teamName || 'Manager',
+      name: p.participant_name || p.teamName || 'IPL Fan',
       team: teamId,
       teamName: teamMeta?.name || teamId || 'Unknown',
       isBot: Boolean(p.is_bot),
@@ -368,7 +368,7 @@ export const AuctionProvider = ({ children }) => {
         method: 'POST',
         body: JSON.stringify({
           id: payload.auction?.id || roomId,
-          hostName: payload.auction?.host_name || state?.players?.[0]?.name || 'Manager',
+          hostName: payload.auction?.host_name || state?.players?.[0]?.name || 'IPL Fan',
           auctionType: payload.auction?.auction_type || state?.auctionType || 'mega',
           squadLimit: payload.auction?.squad_limit || state?.squadLimit || 25,
           overseasLimit: payload.auction?.overseas_limit || state?.overseasLimit || 8,
