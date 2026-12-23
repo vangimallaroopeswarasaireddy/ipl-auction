@@ -70,6 +70,7 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
   const [isBiddingInFlight, setIsBiddingInFlight] = useState(false);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
   const [showUpcomingQueue, setShowUpcomingQueue] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [queueQuery, setQueueQuery] = useState('');
   const [inspectedTeam, setInspectedTeam] = useState<any | null>(null);
   const [mobilePanel, setMobilePanel] = useState<'teams' | 'squad' | 'feed'>('teams');
@@ -310,6 +311,40 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
     [myEnrichedSquad]
   );
 
+  const liveTopBuys = useMemo(() => {
+    const rows: any[] = [];
+    for (const t of roomTeams) {
+      for (const entry of t.squad || []) {
+        const id = typeof entry === 'string' ? entry : entry?.id || entry?.playerId;
+        const bid = typeof entry === 'object' ? toFiniteNumber(entry?.bid, 0) : 0;
+        if (!id || bid <= 0) continue;
+        const info = playerMap.get(id) || {};
+        rows.push({
+          key: `${t.teamId}_${id}_${bid}`,
+          name: entry?.name || info.name || 'Player',
+          role: entry?.role || info.role || 'Player',
+          image: entry?.image || info.image || '',
+          teamId: t.teamId,
+          teamName: t.teamName || t.teamId,
+          bid,
+        });
+      }
+    }
+    return rows.sort((a, b) => b.bid - a.bid).slice(0, 10);
+  }, [roomTeams, playerMap]);
+
+  const liveSpendLeaders = useMemo(() => {
+    return [...roomTeams]
+      .map((t) => ({
+        teamId: t.teamId,
+        teamName: t.teamName || t.teamId,
+        spent: toFiniteNumber(t.spent, 0),
+        remaining: toFiniteNumber(t.budgetRemaining, 0),
+        count: (t.squad || []).length,
+      }))
+      .sort((a, b) => b.spent - a.spent);
+  }, [roomTeams]);
+
   const handleShareRoom = async () => {
     await Share.share({
       message: `Join my live IPL Auction Room #${roomId}! Open the app and enter code ${roomId}.`,
@@ -364,6 +399,13 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
           </Text>
         </View>
         <View style={styles.hostRow}>
+          <TouchableOpacity
+            onPress={() => setShowLeaderboard(true)}
+            accessibilityLabel="View live bid leaderboard"
+            style={[styles.miniAction, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <Ionicons name="trophy-outline" size={16} color={colors.accent} />
+          </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setShowUpcomingQueue(true)}
             accessibilityLabel="View upcoming players queue"
@@ -950,6 +992,104 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
           </View>
         </View>
       </ScrollView>
+
+      <Modal visible={showLeaderboard} animationType="slide" transparent onRequestClose={() => setShowLeaderboard(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', justifyContent: 'center', padding: 16 }}>
+          <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 20, maxHeight: '86%', padding: 16, gap: 12 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="trophy" size={18} color={colors.accent} />
+                <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                  Live Bid Leaderboard
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowLeaderboard(false)}>
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: 10 }}>
+              <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 1, color: colors.textMuted }}>
+                TOP EXPENSIVE BUYS ({liveTopBuys.length})
+              </Text>
+              {liveTopBuys.length === 0 ? (
+                <Text style={{ color: colors.textMuted, fontSize: 12, fontStyle: 'italic' }}>
+                  Sold players will appear here live as the hammer falls.
+                </Text>
+              ) : (
+                liveTopBuys.map((p, idx) => (
+                  <View
+                    key={p.key}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: 10,
+                      borderRadius: 12,
+                      backgroundColor: idx === 0 ? colors.badgeBg : colors.surfaceAlt,
+                      borderWidth: 1,
+                      borderColor: idx === 0 ? colors.accent : colors.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '900', color: idx === 0 ? colors.accent : colors.textMuted, width: 22 }}>
+                        #{idx + 1}
+                      </Text>
+                      <PlayerAvatar name={p.name} uri={p.image} size={36} accentColor={colors.accent} />
+                      <TeamCrestBadge teamId={p.teamId} size="sm" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        <Text style={{ color: colors.textMuted, fontSize: 10.5 }} numberOfLines={1}>
+                          {p.role} • {p.teamId}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '900' }}>
+                      ₹{formatCrores(p.bid)} Cr
+                    </Text>
+                  </View>
+                ))
+              )}
+
+              <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 1, color: colors.textMuted, marginTop: 6 }}>
+                HIGHEST SPENDING FRANCHISES
+              </Text>
+              {liveSpendLeaders.map((t, idx) => (
+                <View
+                  key={t.teamId}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingVertical: 8,
+                    borderBottomWidth: 1,
+                    borderColor: colors.border,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textMuted, width: 20 }}>
+                      #{idx + 1}
+                    </Text>
+                    <TeamCrestBadge teamId={t.teamId} size="sm" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800' }} numberOfLines={1}>
+                        {t.teamId} • {t.teamName}
+                      </Text>
+                      <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>
+                        {t.count} players • ₹{formatCrores(t.remaining)} Cr left
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={{ color: colors.primary, fontSize: 12.5, fontWeight: '900' }}>
+                    ₹{formatCrores(t.spent)} Cr
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </SafeAreaView>
+      </Modal>
 
       <Modal visible={showUpcomingQueue} animationType="slide" transparent onRequestClose={() => setShowUpcomingQueue(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', justifyContent: 'center', padding: 16 }}>

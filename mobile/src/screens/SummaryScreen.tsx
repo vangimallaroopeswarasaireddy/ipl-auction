@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Modal,
   ScrollView,
   Share,
   StyleSheet,
@@ -32,6 +33,7 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
 
   const [fallbackTeams, setFallbackTeams] = useState<any[]>([]);
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
+  const [cardTeam, setCardTeam] = useState<any | null>(null);
   const [loadingFallback, setLoadingFallback] = useState(false);
   const [activeTab, setActiveTab] = useState<'squads' | 'top' | 'unsold'>('squads');
   const [aiReport, setAiReport] = useState<string | null>(null);
@@ -141,6 +143,21 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
       })
       .sort((a, b) => b.score - a.score);
   }, [effectiveTeams, playerMap]);
+
+  const handleShareSquadCard = async (team: any) => {
+    const squadLines = (team.enrichedSquad || []).slice(0, 15).map(
+      (p: any, i: number) =>
+        `${i + 1}. ${p.name} (${p.role || 'Player'}) — ${p.bid != null ? `₹${formatCrores(p.bid)} Cr` : 'Retained'}`
+    );
+    const text = [
+      `🏆 ${team.teamId} SQUAD CARD • IPL Auction #${roomId}`,
+      `Score: ${Number(team.score || 0).toFixed(0)}/100 • ${team.verdict || 'Balanced Roster'}`,
+      `Players: ${(team.enrichedSquad || []).length} | OS: ${countOverseas(team.enrichedSquad || [])} | Spent: ₹${formatCrores(team.spent || 0)} Cr | Left: ₹${formatCrores(team.budgetRemaining ?? 0)} Cr`,
+      '',
+      ...squadLines,
+    ].join('\n');
+    await Share.share({ message: text }).catch(() => {});
+  };
 
   const handleShareSummary = async () => {
     const winner = rankedTeams[0];
@@ -393,6 +410,26 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
                           </View>
                         ))
                       )}
+                      <TouchableOpacity
+                        onPress={() => setCardTeam(team)}
+                        style={{
+                          marginTop: 8,
+                          borderRadius: 10,
+                          paddingVertical: 9,
+                          backgroundColor: colors.surfaceAlt,
+                          borderWidth: 1,
+                          borderColor: colors.accent,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <Ionicons name="card-outline" size={15} color={colors.accent} />
+                        <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '800' }}>
+                          Open &amp; Share Squad Card
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   )}
                 </View>
@@ -402,6 +439,126 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
           )}
         </ScrollView>
       )}
+      <Modal visible={Boolean(cardTeam)} animationType="fade" transparent onRequestClose={() => setCardTeam(null)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', padding: 16 }}>
+          {cardTeam && (
+            <View
+              style={{
+                backgroundColor: colors.card,
+                borderColor: colors.accent,
+                borderWidth: 2,
+                borderRadius: 24,
+                maxHeight: '88%',
+                padding: 18,
+                gap: 12,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                  <TeamCrestBadge teamId={cardTeam.teamId || 'MI'} size="md" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '900', letterSpacing: 1.2, color: colors.accent }}>
+                      IPL AUCTION #{roomId} • SQUAD CARD
+                    </Text>
+                    <Text style={{ fontSize: 18, fontWeight: '900', color: colors.text }} numberOfLines={1}>
+                      {cardTeam.teamId} • {cardTeam.teamName || 'IPL Fan'}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity onPress={() => setCardTeam(null)}>
+                  <Ionicons name="close-circle" size={26} color={colors.textMuted} />
+                </TouchableOpacity>
+              </View>
+
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  padding: 12,
+                  borderRadius: 14,
+                  backgroundColor: colors.surfaceAlt,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                }}
+              >
+                <View>
+                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>RATING</Text>
+                  <Text style={{ fontSize: 18, fontWeight: '900', color: colors.accent }}>
+                    {Number(cardTeam.score || 0).toFixed(0)}/100
+                  </Text>
+                </View>
+                <View>
+                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>PLAYERS</Text>
+                  <Text style={{ fontSize: 18, fontWeight: '900', color: colors.text }}>
+                    {(cardTeam.enrichedSquad || []).length}
+                  </Text>
+                </View>
+                <View>
+                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>SPENT</Text>
+                  <Text style={{ fontSize: 18, fontWeight: '900', color: colors.text }}>
+                    ₹{formatCrores(cardTeam.spent || 0)}
+                  </Text>
+                </View>
+                <View>
+                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>LEFT</Text>
+                  <Text style={{ fontSize: 18, fontWeight: '900', color: colors.success }}>
+                    ₹{formatCrores(cardTeam.budgetRemaining ?? 0)}
+                  </Text>
+                </View>
+              </View>
+
+              <ScrollView contentContainerStyle={{ gap: 6 }}>
+                {(cardTeam.enrichedSquad || []).map((p: any, idx: number) => (
+                  <View
+                    key={`${p.id}-${idx}`}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingVertical: 5,
+                      borderBottomWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                      <PlayerAvatar name={p.name} uri={p.image} size={32} accentColor={colors.accent} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '800' }} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                          {p.role || 'Player'} • {p.country || 'IND'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '900' }}>
+                      {p.bid != null ? `₹${formatCrores(p.bid)} Cr` : 'Retained'}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+
+              <TouchableOpacity
+                onPress={() => handleShareSquadCard(cardTeam)}
+                style={{
+                  borderRadius: 14,
+                  paddingVertical: 13,
+                  backgroundColor: colors.accent,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                }}
+              >
+                <Ionicons name="share-social" size={18} color={colors.accentText} />
+                <Text style={{ color: colors.accentText, fontSize: 14, fontWeight: '900' }}>
+                  Share Squad Card
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
