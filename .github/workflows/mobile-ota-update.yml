@@ -32,6 +32,7 @@ jobs:
     steps:
       - name: Check EXPO_TOKEN secret
         id: check_secret
+        working-directory: .
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
