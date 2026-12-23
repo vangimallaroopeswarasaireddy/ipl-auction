@@ -210,7 +210,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           displayName: cleanName,
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
         }),
-      }
+      },
+      { timeoutMs: 20_000 }
     );
     const saved = await saveAuthSession({
       accessToken: res.accessToken,
