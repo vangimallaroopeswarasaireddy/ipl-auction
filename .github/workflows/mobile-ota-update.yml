@@ -54,12 +54,6 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
 
-      - uses: expo/expo-github-action@v8
-        if: steps.check_secret.outputs.has_token == 'true'
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
       - name: Install mobile dependencies
         if: steps.check_secret.outputs.has_token == 'true'
         run: npm ci --legacy-peer-deps
@@ -73,6 +67,7 @@ jobs:
       - name: Publish OTA update to Android & iOS
         if: steps.check_secret.outputs.has_token == 'true'
         env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           BRANCH: ${{ github.event.inputs.branch || 'production' }}
           MESSAGE: ${{ github.event.inputs.message || github.event.head_commit.message || 'Automated mobile OTA update' }}
-        run: eas update --branch "$BRANCH" --message "$MESSAGE" --non-interactive
+        run: npx --yes eas-cli update --branch "$BRANCH" --message "$MESSAGE" --non-interactive
