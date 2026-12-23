@@ -383,10 +383,21 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
     };
   }
 
-  function isAllowedWsOrigin(origin) {
+  function isAllowedWsOrigin(origin, hostHeader) {
     if (!origin) return true;
     if (Array.isArray(config.corsOrigins) && config.corsOrigins.includes(origin)) {
       return true;
+    }
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      if (hostHeader && originHost === String(hostHeader).toLowerCase()) {
+        return true;
+      }
+      if (config.appBaseUrl && originHost === new URL(config.appBaseUrl).host.toLowerCase()) {
+        return true;
+      }
+    } catch {
+      return false;
     }
     if (
       !config.isProd &&
@@ -405,7 +416,7 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
     });
     try {
       const origin = request.headers.origin;
-      if (origin && !isAllowedWsOrigin(origin)) {
+      if (origin && !isAllowedWsOrigin(origin, request.headers.host)) {
         if (!socket.destroyed) socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
         socket.destroy();
         return;
