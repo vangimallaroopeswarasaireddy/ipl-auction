@@ -4,7 +4,7 @@
 
 **Live Demo:** [https://ipl-auction-web-fncs.onrender.com](https://ipl-auction-web-fncs.onrender.com)  
 **API Health:** [https://ipl-auction-backend-fjc5.onrender.com/health](https://ipl-auction-backend-fjc5.onrender.com/health)  
-**Android App:** [Download APK (v2.0.0)](https://expo.dev/artifacts/eas/FD6WFbHhWmQRYezKxMCT3kk1cobBH8ZpycGFpiu9Vm0.apk) · [Build Page](https://expo.dev/accounts/ipl-auction/projects/ipl-auction/builds/66b35675-bd82-404c-b169-54c81165714a)
+**Android App:** [Download APK (v2.0.0)](https://expo.dev/artifacts/eas/9v27NXTuHws3xbu9h7_wTHBV90YAR7AvZg7cqqGu_9Q.apk) · [Build Page](https://expo.dev/accounts/ipl-auction/projects/ipl-auction/builds/51083080-5e92-414d-9885-bcbce9c5625a)
 
 ---
 
