@@ -51,7 +51,10 @@ export default function AuctionActivityFeed({
         : Array.isArray(rawLiveFeed)
         ? rawLiveFeed
         : [];
-    return normalizeSoldSignings(source).slice(0, 10).map((item) => {
+    return normalizeSoldSignings(source)
+      .sort((a, b) => (Number(b.priceCr || 0) - Number(a.priceCr || 0)) || ((b.timestamp || 0) - (a.timestamp || 0)))
+      .slice(0, 10)
+      .map((item) => {
       const teamMeta = TEAM_BY_ID.get(item.teamId);
       const fullTeamName =
         item.teamName && item.teamName !== item.teamId
