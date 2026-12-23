@@ -8,8 +8,11 @@ interface Props {
   accentColor?: string;
 }
 
-const DEFAULT_IMAGE_USER_AGENT =
-  'IPLAuctionMobile/2.0 (https://ipl-auction-web-fncs.onrender.com; cricket-auction-app) ReactNative';
+const BROWSER_IMAGE_USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+const WIKIMEDIA_USER_AGENT =
+  'IPLAuctionMobile/2.0 (https://ipl-auction-web-fncs.onrender.com; contact@ipl-auction.app)';
 
 function getInitials(name = 'Player') {
   const parts = String(name)
@@ -41,8 +44,8 @@ export function normalizePlayerImageUrl(uri?: string | null): string | null {
 
 export function buildPlayerImageHeaders(url: string): Record<string, string> {
   const headers: Record<string, string> = {
-    'User-Agent': DEFAULT_IMAGE_USER_AGENT,
-    Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
+    'User-Agent': BROWSER_IMAGE_USER_AGENT,
+    Accept: 'image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
   };
 
   try {
@@ -52,9 +55,8 @@ export function buildPlayerImageHeaders(url: string): Record<string, string> {
     } else if (hostname.includes('hscicdn.com') || hostname.includes('espncricinfo.com')) {
       headers.Referer = 'https://www.espncricinfo.com/';
     } else if (hostname.includes('wikimedia.org') || hostname.includes('wikipedia.org')) {
-      // Wikimedia requires a descriptive User-Agent and rejects generic mobile UAs
-      headers['User-Agent'] =
-        'IPLAuctionMobile/2.0 (https://ipl-auction-web-fncs.onrender.com; contact@ipl-auction.app)';
+      // Wikimedia requires a descriptive app User-Agent and rejects generic mobile UAs
+      headers['User-Agent'] = WIKIMEDIA_USER_AGENT;
     }
   } catch {
     // Keep default headers
