@@ -13,7 +13,9 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/mobileSyncAndLogic.test.mjs",
-    "export:all": "npx expo export --platform android --platform ios"
+    "export:all": "npx expo export --platform android --platform ios",
+    "update:preview": "eas update --branch preview",
+    "update:production": "eas update --branch production"
   },
   "dependencies": {
     "@expo/vector-icons": "~14.0.4",
@@ -32,6 +34,7 @@
     "expo-notifications": "~0.29.13",
     "expo-secure-store": "~14.0.1",
     "expo-status-bar": "~2.0.1",
+    "expo-updates": "^0.27.5",
     "expo-web-browser": "~14.0.2",
     "ipl-auction": "file:..",
     "react": "18.3.1",

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -30,6 +31,8 @@ export function PlayersScreen() {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('All');
   const [originFilter, setOriginFilter] = useState<'all' | 'ind' | 'os'>('all');
+  const [poolFilter, setPoolFilter] = useState('all');
+  const [sortBy, setSortBy] = useState<'price_desc' | 'rating_desc' | 'name_asc'>('price_desc');
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerRecord | null>(null);
   const [remotePlayerStats, setRemotePlayerStats] = useState<Record<string, any> | null>(null);
 
@@ -60,6 +63,15 @@ export function PlayersScreen() {
 
   const retentionLookup = useMemo(() => buildRetentionLookup(), []);
 
+  const pools = useMemo(() => {
+    const set = new Set<string>();
+    IPL_PLAYERS.forEach((p) => {
+      const label = p?.pool || p?.set;
+      if (label) set.add(String(label));
+    });
+    return ['all', ...Array.from(set).sort()];
+  }, []);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return IPL_PLAYERS.filter((p) => {
@@ -69,13 +81,29 @@ export function PlayersScreen() {
       }
       if (roleFilter !== 'All') {
         const role = String(p.role || '').toLowerCase();
-        if (!role.includes(roleFilter.toLowerCase())) return false;
+        if (roleFilter === 'Batsman') {
+          if (!role.includes('batsman') && !role.includes('batter')) return false;
+        } else if (!role.includes(roleFilter.toLowerCase())) {
+          return false;
+        }
       }
       if (originFilter === 'ind' && isOverseasPlayer(p)) return false;
       if (originFilter === 'os' && !isOverseasPlayer(p)) return false;
+      if (poolFilter !== 'all' && String(p.pool || p.set || '') !== poolFilter) return false;
       return true;
-    }).sort((a, b) => (b.basePrice || 0) - (a.basePrice || 0));
-  }, [query, roleFilter, originFilter]);
+    }).sort((a, b) => {
+      if (sortBy === 'rating_desc') {
+        return (
+          Number((b as any).rating || b.overall || b.points || 0) -
+          Number((a as any).rating || a.overall || a.points || 0)
+        );
+      }
+      if (sortBy === 'name_asc') {
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      }
+      return (b.basePrice || 0) - (a.basePrice || 0);
+    });
+  }, [query, roleFilter, originFilter, poolFilter, sortBy]);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
@@ -150,7 +178,61 @@ export function PlayersScreen() {
               {originFilter === 'all' ? 'Origin: All' : originFilter === 'ind' ? 'Indian' : 'Overseas'}
             </Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() =>
+              setSortBy((prev) =>
+                prev === 'price_desc'
+                  ? 'rating_desc'
+                  : prev === 'rating_desc'
+                  ? 'name_asc'
+                  : 'price_desc'
+              )
+            }
+            style={[
+              styles.chip,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.chipText, { color: colors.accent }]}>
+              Sort: {sortBy === 'price_desc' ? 'Price' : sortBy === 'rating_desc' ? 'Rating' : 'A-Z'}
+            </Text>
+          </TouchableOpacity>
         </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 6, paddingTop: 2 }}
+        >
+          {pools.map((pool) => {
+            const active = poolFilter === pool;
+            return (
+              <TouchableOpacity
+                key={pool}
+                onPress={() => setPoolFilter(pool)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.primary : colors.card,
+                    borderColor: active ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: active ? '#FFF' : colors.textMuted },
+                  ]}
+                >
+                  {pool === 'all' ? 'All Sets' : pool}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <FlatList

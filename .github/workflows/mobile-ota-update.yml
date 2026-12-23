@@ -1,0 +1,76 @@
+name: Mobile Automated OTA Update (EAS Update)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "shared/**"
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "EAS update branch (production or preview)"
+        required: true
+        default: "production"
+        type: choice
+        options:
+          - production
+          - preview
+      message:
+        description: "Update release message"
+        required: false
+        default: "Automated mobile OTA update"
+        type: string
+
+jobs:
+  publish-ota-update:
+    name: Publish Android & iOS OTA Update
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check EXPO_TOKEN secret
+        id: check_secret
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "has_token=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping EAS Update: add EXPO_TOKEN to GitHub repository secrets to enable automatic publishing."
+          else
+            echo "has_token=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v6
+        if: steps.check_secret.outputs.has_token == 'true'
+
+      - uses: actions/setup-node@v6
+        if: steps.check_secret.outputs.has_token == 'true'
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        if: steps.check_secret.outputs.has_token == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install mobile dependencies
+        if: steps.check_secret.outputs.has_token == 'true'
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck & test mobile app
+        if: steps.check_secret.outputs.has_token == 'true'
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Publish OTA update to Android & iOS
+        if: steps.check_secret.outputs.has_token == 'true'
+        env:
+          BRANCH: ${{ github.event.inputs.branch || 'production' }}
+          MESSAGE: ${{ github.event.inputs.message || github.event.head_commit.message || 'Automated mobile OTA update' }}
+        run: eas update --branch "$BRANCH" --message "$MESSAGE" --non-interactive

@@ -10,11 +10,13 @@ import { ThemeProvider, useAppTheme } from './src/theme/ThemeProvider';
 import { NetworkProvider } from './src/contexts/NetworkContext';
 import { AuthProvider, useAuth } from './src/contexts/AuthContext';
 import { AuctionProvider } from './src/contexts/AuctionContext';
-import { AuthScreen } from './src/screens/AuthScreen';
+import { AppUpdateBanner } from './src/components/AppUpdateBanner';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { PlayersScreen } from './src/screens/PlayersScreen';
 import { TeamsScreen } from './src/screens/TeamsScreen';
+import { GameGuideScreen } from './src/screens/GameGuideScreen';
 import { ProfileSettingsScreen } from './src/screens/ProfileSettingsScreen';
+import { AboutSupportScreen } from './src/screens/AboutSupportScreen';
 import { LobbyScreen } from './src/screens/LobbyScreen';
 import { AuctionArenaScreen } from './src/screens/AuctionArenaScreen';
 import { SummaryScreen } from './src/screens/SummaryScreen';
@@ -33,7 +35,7 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          height: 60,
+          height: 62,
           paddingBottom: 6,
           paddingTop: 6,
         },
@@ -44,6 +46,7 @@ function MainTabs() {
             AuctionHub: 'hammer',
             Players: 'people',
             Teams: 'shield',
+            Guide: 'book',
             Profile: 'person-circle',
           };
           return <Ionicons name={iconMap[route.name] || 'ellipse'} size={size} color={color} />;
@@ -53,13 +56,14 @@ function MainTabs() {
       <Tab.Screen name="AuctionHub" component={DashboardScreen} options={{ title: 'Auction' }} />
       <Tab.Screen name="Players" component={PlayersScreen} options={{ title: 'Players' }} />
       <Tab.Screen name="Teams" component={TeamsScreen} options={{ title: 'Teams' }} />
+      <Tab.Screen name="Guide" component={GameGuideScreen} options={{ title: 'Guide' }} />
       <Tab.Screen name="Profile" component={ProfileSettingsScreen} options={{ title: 'Profile' }} />
     </Tab.Navigator>
   );
 }
 
 function RootNavigator() {
-  const { user, loading } = useAuth();
+  const { loading } = useAuth();
   const { colors, isDark } = useAppTheme();
 
   if (loading) {
@@ -80,20 +84,16 @@ function RootNavigator() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <AppUpdateBanner />
       <NavigationContainer>
-        {!user ? (
-          <Stack.Navigator screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="Auth" component={AuthScreen} />
-          </Stack.Navigator>
-        ) : (
-          <Stack.Navigator screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="MainTabs" component={MainTabs} />
-            <Stack.Screen name="Lobby" component={LobbyScreen} />
-            <Stack.Screen name="AuctionArena" component={AuctionArenaScreen} />
-            <Stack.Screen name="Summary" component={SummaryScreen} />
-            <Stack.Screen name="Admin" component={AdminScreen} />
-          </Stack.Navigator>
-        )}
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="MainTabs" component={MainTabs} />
+          <Stack.Screen name="Lobby" component={LobbyScreen} />
+          <Stack.Screen name="AuctionArena" component={AuctionArenaScreen} />
+          <Stack.Screen name="Summary" component={SummaryScreen} />
+          <Stack.Screen name="AboutSupport" component={AboutSupportScreen} />
+          <Stack.Screen name="Admin" component={AdminScreen} />
+        </Stack.Navigator>
       </NavigationContainer>
     </>
   );

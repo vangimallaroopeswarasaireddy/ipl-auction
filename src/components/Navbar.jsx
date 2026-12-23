@@ -1,10 +1,9 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sun, Moon, LogOut, Users, BookOpen, Info, Home, LifeBuoy } from 'lucide-react';
+import { Sun, Moon, Users, BookOpen, Info, Home, LifeBuoy } from 'lucide-react';
 import { Glass, Button } from 'glisse';
 import GithubStarButton from './GithubStarButton';
 import { useTheme } from '../contexts/ThemeContext';
-import { useAuth } from '../contexts/AuthContext';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Hub', icon: Home },
@@ -16,7 +15,6 @@ const NAV_ITEMS = [
 
 const Navbar = () => {
   const { isDark, toggleTheme } = useTheme();
-  const { user, logout } = useAuth();
   const location = useLocation();
 
   return (
@@ -93,21 +91,6 @@ const Navbar = () => {
             size="md"
             style={{ width: 36, height: 36 }}
           />
-
-          {user && (
-            <Button
-              onClick={logout}
-              size="md"
-              aria-label={`Sign out ${user.displayName || user.email || 'Manager'}`}
-              title={`Signed in as ${user.displayName || user.email || 'Manager'} — Sign out`}
-              className="hidden sm:inline-flex"
-            >
-              <span className="max-w-[90px] truncate text-xs font-semibold">
-                {user.displayName || 'Manager'}
-              </span>
-              <LogOut size={12} style={{ marginLeft: 4 }} />
-            </Button>
-          )}
 
           <GithubStarButton />
         </div>

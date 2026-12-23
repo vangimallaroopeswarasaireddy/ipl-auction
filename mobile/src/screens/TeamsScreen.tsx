@@ -16,6 +16,7 @@ const PLAYER_BY_ID = new Map<string, any>((IPL_PLAYERS || []).map((pl: any) => [
 const PLAYER_BY_NAME = new Map<string, any>(
   (IPL_PLAYERS || []).map((pl: any) => [String(pl.name || '').toLowerCase(), pl])
 );
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamCrestBadge } from '../components/TeamCrestBadge';
 import { fetchTeamDetails } from '../services/directoryApi';
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
@@ -171,11 +172,19 @@ export function TeamsScreen() {
                       key={p.id || idx}
                       style={[styles.retRow, { borderColor: colors.border }]}
                     >
-                      <View>
-                        <Text style={[styles.retName, { color: colors.text }]}>{p.name}</Text>
-                        <Text style={[styles.retMeta, { color: colors.textMuted }]}>
-                          {p.role || meta?.role || p.type || 'Player'} • {country}
-                        </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                        <PlayerAvatar
+                          name={p.name}
+                          uri={p.image || meta?.image}
+                          size={40}
+                          accentColor={TEAM_THEME[inspectTeam.id]?.primary || colors.accent}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.retName, { color: colors.text }]} numberOfLines={1}>{p.name}</Text>
+                          <Text style={[styles.retMeta, { color: colors.textMuted }]}>
+                            {p.role || meta?.role || p.type || 'Player'} • {country}
+                          </Text>
+                        </View>
                       </View>
                       <Text style={[styles.retPrice, { color: colors.accent }]}>
                         ₹{formatCrores(p.bid || p.price || 0)} Cr

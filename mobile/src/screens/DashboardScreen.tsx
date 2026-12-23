@@ -39,7 +39,7 @@ import { OnboardingQuickGuide } from '../components/OnboardingQuickGuide';
 export function DashboardScreen({ navigation }: { navigation: any }) {
   const { colors, isDark, toggleTheme } = useAppTheme();
   const { isTablet } = useResponsive();
-  const { user, favoriteTeam } = useAuth();
+  const { user, favoriteTeam, ensureCloudSession } = useAuth();
   const { isConnected } = useNetwork();
   const { createCloudRoom, createAiCloudRoom, createLocalSoloRoom, joinCloudRoom } = useAuction();
 
@@ -100,19 +100,21 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
         });
         navigation.navigate('Lobby', { roomId, server: SERVER_LOCAL });
       } else if (roomKind === 'ai_cloud') {
+        const cloudUser = await ensureCloudSession(user.displayName);
         const res = await createAiCloudRoom({
-          userId: user.uid,
-          displayName: user.displayName || 'Manager',
+          userId: cloudUser.uid,
+          displayName: cloudUser.displayName || 'Manager',
           teamId: selectedTeam,
           auctionType,
         });
         navigation.navigate('Lobby', { roomId: res.id, server: res.server });
       } else {
+        const cloudUser = await ensureCloudSession(user.displayName);
         const targetRoomId = generateRoomCode();
         const res = await createCloudRoom({
           roomId: targetRoomId,
-          userId: user.uid,
-          displayName: user.displayName || 'Manager',
+          userId: cloudUser.uid,
+          displayName: cloudUser.displayName || 'Manager',
           teamId: selectedTeam,
           auctionType,
           isPublic,
@@ -137,10 +139,11 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
     setError(null);
     setBusy(true);
     try {
+      const cloudUser = await ensureCloudSession(user.displayName);
       const srv = await joinCloudRoom({
         roomId: cleanCode,
-        userId: user.uid,
-        displayName: user.displayName || 'Manager',
+        userId: cloudUser.uid,
+        displayName: cloudUser.displayName || 'Manager',
         serverHint,
       });
       navigation.navigate('Lobby', { roomId: cleanCode, server: srv });

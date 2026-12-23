@@ -21,6 +21,11 @@ import {
 import { TeamCrestBadge } from '../components/TeamCrestBadge';
 import { useAuth } from '../contexts/AuthContext';
 import {
+  applyDownloadedAppUpdate,
+  checkAndDownloadAppUpdate,
+  getAppVersionLabel,
+} from '../services/appUpdates';
+import {
   fetchNotifications,
   markNotificationRead,
   submitUserFeedback,
@@ -36,32 +41,35 @@ export function ProfileSettingsScreen({ navigation }: any) {
     notificationsEnabled,
     pushStatus,
     updateDisplayName,
-    changePassword,
     setFavoriteTeam,
     setNotificationsEnabled,
-    logout,
-    deleteAccount,
   } = useAuth();
 
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [nameErr, setNameErr] = useState<string | null>(null);
 
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notifRefreshing, setNotifRefreshing] = useState(false);
 
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordMsg, setPasswordMsg] = useState<string | null>(null);
-  const [passwordErr, setPasswordErr] = useState<string | null>(null);
-
   const [supportMessage, setSupportMessage] = useState('');
   const [supportStatus, setSupportStatus] = useState<string | null>(null);
 
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [deleteInput, setDeleteInput] = useState('');
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateReady, setUpdateReady] = useState(false);
+  const [updateNote, setUpdateNote] = useState<string | null>(null);
+
+  const handleCheckUpdates = async () => {
+    setUpdateChecking(true);
+    setUpdateNote('Checking for updates...');
+    try {
+      const res = await checkAndDownloadAppUpdate();
+      setUpdateNote(res.message);
+      setUpdateReady(res.status === 'ready');
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
 
   const loadInbox = useCallback(async () => {
     if (!user || user.id.startsWith('local_guest_')) {
@@ -84,12 +92,17 @@ export function ProfileSettingsScreen({ navigation }: any) {
 
   const handleSaveName = async () => {
     setSavedMsg(null);
+    setNameErr(null);
+    if (!displayName.trim()) {
+      setNameErr('Please enter a manager display name.');
+      return;
+    }
     try {
       await updateDisplayName(displayName);
-      setSavedMsg('Profile synchronized across Web, Android & iOS.');
+      setSavedMsg('Manager name saved.');
       setTimeout(() => setSavedMsg(null), 3000);
     } catch (e: any) {
-      setPasswordErr(e?.message || 'Could not update display name.');
+      setNameErr(e?.message || 'Could not update display name.');
     }
   };
 
@@ -97,28 +110,6 @@ export function ProfileSettingsScreen({ navigation }: any) {
     const ok = await markNotificationRead(id);
     if (ok) {
       setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
-    }
-  };
-
-  const handleChangePassword = async () => {
-    setPasswordErr(null);
-    setPasswordMsg(null);
-    if (!currentPassword || newPassword.length < 6) {
-      setPasswordErr('Enter your current password and a new password (6+ chars).');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordErr('New password and confirmation do not match.');
-      return;
-    }
-    try {
-      await changePassword(currentPassword, newPassword);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setPasswordMsg('Password updated across active devices.');
-    } catch (e: any) {
-      setPasswordErr(e?.message || 'Could not update password.');
     }
   };
 
@@ -140,42 +131,13 @@ export function ProfileSettingsScreen({ navigation }: any) {
     }
   };
 
-  const handleDeleteAccount = async () => {
-    setDeleteErr(null);
-    const needsPassword = !user?.isAnonymous && !user?.isGuest && user?.hasPassword !== false;
-    if (!needsPassword) {
-      if (deleteInput.trim().toUpperCase() !== 'DELETE') {
-        setDeleteErr(
-          user?.isAnonymous || user?.isGuest
-            ? 'Type DELETE to permanently remove this guest session.'
-            : 'Type DELETE to permanently delete your account.'
-        );
-        return;
-      }
-    } else if (!deleteInput) {
-      setDeleteErr('Enter your account password to confirm permanent deletion.');
-      return;
-    }
-
-    setDeleteBusy(true);
-    try {
-      await deleteAccount(
-        needsPassword ? { password: deleteInput } : { confirm: 'DELETE' }
-      );
-    } catch (e: any) {
-      setDeleteErr(e?.message || 'Unable to delete account right now.');
-    } finally {
-      setDeleteBusy(false);
-    }
-  };
-
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={[styles.scroll, isTablet && styles.scrollTablet]}>
         <View style={[styles.container, isTablet && { maxWidth: 820 }]}>
           <Text style={[styles.title, { color: colors.text }]}>Profile &amp; Settings</Text>
 
-          {/* Manager Account Card */}
+          {/* Manager Profile Card */}
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.rowBetween}>
               <View>
@@ -183,7 +145,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
                   {user?.displayName || 'Manager'}
                 </Text>
                 <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                  {user?.email || (user?.isAnonymous ? 'Guest Session' : 'Authenticated Account')}
+                  Instant Access • No Sign-In Required
                 </Text>
               </View>
               <TeamCrestBadge teamId={favoriteTeam} size="md" />
@@ -207,6 +169,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
                 <Text style={styles.saveText}>Save</Text>
               </TouchableOpacity>
             </View>
+            {nameErr && <Text style={styles.errText}>{nameErr}</Text>}
             {savedMsg && <Text style={[styles.savedNote, { color: colors.success }]}>{savedMsg}</Text>}
 
             <Text style={[styles.sectionKicker, { color: colors.textMuted }]}>
@@ -233,6 +196,40 @@ export function ProfileSettingsScreen({ navigation }: any) {
                 );
               })}
             </ScrollView>
+          </View>
+
+          {/* Quick Web Feature Links */}
+          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.sectionKicker, { color: colors.textMuted }]}>
+              EXPLORE FEATURES
+            </Text>
+            <TouchableOpacity
+              onPress={() => navigation?.navigate?.('Guide')}
+              style={[styles.menuRow, { borderColor: colors.border }]}
+            >
+              <View style={styles.menuLeft}>
+                <Ionicons name="book-outline" size={18} color={colors.accent} />
+                <View>
+                  <Text style={[styles.switchTitle, { color: colors.text }]}>Rulebook &amp; Game Guide</Text>
+                  <Text style={[styles.switchSub, { color: colors.textMuted }]}>Modes, increments, AI bots &amp; FAQs</Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => navigation?.navigate?.('AboutSupport')}
+              style={[styles.menuRow, { borderColor: colors.border, borderBottomWidth: 0, paddingBottom: 2 }]}
+            >
+              <View style={styles.menuLeft}>
+                <Ionicons name="help-buoy-outline" size={18} color={colors.primary} />
+                <View>
+                  <Text style={[styles.switchTitle, { color: colors.text }]}>About &amp; Support Center</Text>
+                  <Text style={[styles.switchSub, { color: colors.textMuted }]}>Bug reports, feedback, credits &amp; policies</Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
           </View>
 
           {/* Preferences Card */}
@@ -271,68 +268,34 @@ export function ProfileSettingsScreen({ navigation }: any) {
               />
             </View>
 
-            <TouchableOpacity
-              onPress={logout}
-              style={[styles.logoutBtn, { borderColor: 'rgba(239,68,68,0.35)' }]}
-            >
-              <Ionicons name="log-out-outline" size={18} color="#EF4444" />
-              <Text style={styles.logoutText}>Sign Out</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Security / Change Password Card */}
-          {!user?.isAnonymous && (
-            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <Text style={[styles.sectionKicker, { color: colors.textMuted }]}>
-                ACCOUNT SECURITY
-              </Text>
-              <TextInput
-                value={currentPassword}
-                onChangeText={setCurrentPassword}
-                secureTextEntry
-                placeholder="Current password"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border, color: colors.text },
-                ]}
-              />
-              <TextInput
-                value={newPassword}
-                onChangeText={setNewPassword}
-                secureTextEntry
-                placeholder="New password (6+ characters)"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border, color: colors.text },
-                ]}
-              />
-              <TextInput
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                secureTextEntry
-                placeholder="Confirm new password"
-                placeholderTextColor={colors.textMuted}
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.surfaceAlt, borderColor: colors.border, color: colors.text },
-                ]}
-              />
-              {passwordErr && <Text style={styles.errText}>{passwordErr}</Text>}
-              {passwordMsg && (
-                <Text style={[styles.savedNote, { color: colors.success }]}>{passwordMsg}</Text>
-              )}
+            <View style={[styles.switchRow, styles.dividerTop, { borderColor: colors.border }]}>
+              <View style={styles.flex}>
+                <Text style={[styles.switchTitle, { color: colors.text }]}>
+                  Automatic App Updates ({getAppVersionLabel()})
+                </Text>
+                <Text style={[styles.switchSub, { color: colors.textMuted }]}>
+                  {updateNote || 'Checks automatically on launch via Expo OTA.'}
+                </Text>
+              </View>
               <TouchableOpacity
-                onPress={handleChangePassword}
-                style={[styles.secondaryBtn, { backgroundColor: colors.accent }]}
+                disabled={updateChecking}
+                onPress={updateReady ? () => void applyDownloadedAppUpdate() : handleCheckUpdates}
+                style={[
+                  styles.saveBtn,
+                  {
+                    backgroundColor: updateReady ? colors.accent : colors.primary,
+                    paddingVertical: 8,
+                    paddingHorizontal: 12,
+                    opacity: updateChecking ? 0.6 : 1,
+                  },
+                ]}
               >
-                <Text style={[styles.secondaryBtnText, { color: colors.accentText }]}>
-                  Update Password
+                <Text style={{ color: updateReady ? colors.accentText : '#FFF', fontSize: 11.5, fontWeight: '800' }}>
+                  {updateReady ? 'Restart' : updateChecking ? 'Checking...' : 'Check'}
                 </Text>
               </TouchableOpacity>
             </View>
-          )}
+          </View>
 
           {/* Notifications Inbox */}
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -381,7 +344,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
           {/* Help & Feedback */}
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.sectionKicker, { color: colors.textMuted }]}>
-              HELP &amp; FEEDBACK
+              QUICK FEEDBACK
             </Text>
             <TextInput
               value={supportMessage}
@@ -405,89 +368,6 @@ export function ProfileSettingsScreen({ navigation }: any) {
             </TouchableOpacity>
           </View>
 
-          {/* Danger Zone: Self-Service Account Deletion */}
-          {user && !user.id.startsWith('local_guest_') && (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: colors.card, borderColor: 'rgba(239,68,68,0.35)' },
-              ]}
-            >
-              <Text style={[styles.sectionKicker, { color: '#EF4444' }]}>
-                DANGER ZONE • ACCOUNT DELETION
-              </Text>
-              <Text style={[styles.cardSub, { color: colors.textMuted }]}>
-                Permanently delete your account, profile preferences, tokens, and personal notification history. Anonymized room ledgers are preserved without your identity.
-              </Text>
-              {!deleteConfirmOpen ? (
-                <TouchableOpacity
-                  onPress={() => {
-                    setDeleteConfirmOpen(true);
-                    setDeleteErr(null);
-                    setDeleteInput('');
-                  }}
-                  style={[styles.logoutBtn, { borderColor: 'rgba(239,68,68,0.45)' }]}
-                >
-                  <Ionicons name="trash-outline" size={16} color="#EF4444" />
-                  <Text style={styles.logoutText}>Delete My Account</Text>
-                </TouchableOpacity>
-              ) : (
-                <View style={{ gap: 8 }}>
-                  <TextInput
-                    value={deleteInput}
-                    onChangeText={setDeleteInput}
-                    secureTextEntry={!user.isAnonymous && !user.isGuest && user.hasPassword !== false}
-                    autoCapitalize={
-                      user.isAnonymous || user.isGuest || user.hasPassword === false
-                        ? 'characters'
-                        : 'none'
-                    }
-                    placeholder={
-                      user.isAnonymous || user.isGuest || user.hasPassword === false
-                        ? 'Type DELETE to confirm'
-                        : 'Enter your current password to confirm'
-                    }
-                    placeholderTextColor={colors.textMuted}
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: colors.surfaceAlt,
-                        borderColor: 'rgba(239,68,68,0.45)',
-                        color: colors.text,
-                      },
-                    ]}
-                  />
-                  {deleteErr && <Text style={styles.errText}>{deleteErr}</Text>}
-                  <View style={styles.nameRow}>
-                    <TouchableOpacity
-                      disabled={deleteBusy}
-                      onPress={() => {
-                        setDeleteConfirmOpen(false);
-                        setDeleteInput('');
-                        setDeleteErr(null);
-                      }}
-                      style={[
-                        styles.saveBtn,
-                        { backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border, paddingVertical: 11 },
-                      ]}
-                    >
-                      <Text style={[styles.secondaryBtnText, { color: colors.text }]}>Cancel</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      disabled={deleteBusy}
-                      onPress={handleDeleteAccount}
-                      style={[styles.saveBtn, { flex: 1, backgroundColor: '#DC2626', alignItems: 'center', paddingVertical: 11 }]}
-                    >
-                      <Text style={styles.saveText}>
-                        {deleteBusy ? 'Deleting...' : 'Confirm Permanent Delete'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </View>
-          )}
-
           {/* Role-gated Admin Console Link */}
           {Array.isArray(user?.roles) &&
             user.roles.some((r: string) => ['super_admin', 'admin', 'moderator', 'analyst', 'support'].includes(r)) && (
@@ -499,7 +379,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
               >
                 <View>
                   <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>Admin Console</Text>
-                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>Manage players, teams, rooms & AI bots</Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 12 }}>Manage players, teams, rooms &amp; AI bots</Text>
                 </View>
                 <Ionicons name="shield-checkmark" size={22} color={colors.accent} />
               </TouchableOpacity>
@@ -622,25 +502,20 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   teamLabel: { fontSize: 12, fontWeight: '800' },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  menuLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
   dividerTop: { borderTopWidth: 1, paddingTop: 12 },
   switchTitle: { fontSize: 14, fontWeight: '700' },
   switchSub: { fontSize: 11, marginTop: 2 },
-  logoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    backgroundColor: 'rgba(239,68,68,0.1)',
-    marginTop: 4,
-  },
-  logoutText: { color: '#EF4444', fontSize: 13, fontWeight: '800' },
   errText: { color: '#F87171', fontSize: 12, fontWeight: '700' },
   secondaryBtn: { borderRadius: 12, paddingVertical: 11, alignItems: 'center' },
-  secondaryBtnText: { fontSize: 13, fontWeight: '800' },
   notifRow: {
     flexDirection: 'row',
     alignItems: 'center',

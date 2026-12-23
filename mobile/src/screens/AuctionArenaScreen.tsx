@@ -6,6 +6,7 @@ import {
   Modal,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +19,7 @@ import {
   IPL_PLAYERS,
   SERVER_LOCAL,
   clampTimer,
+  computeSquadDepartmentBalance,
   countOverseas,
   formatCrores,
   getNextBidAmount,
@@ -67,7 +69,10 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
   const [bidSuccess, setBidSuccess] = useState<string | null>(null);
   const [isBiddingInFlight, setIsBiddingInFlight] = useState(false);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState<'teams' | 'feed'>('teams');
+  const [showUpcomingQueue, setShowUpcomingQueue] = useState(false);
+  const [queueQuery, setQueueQuery] = useState('');
+  const [inspectedTeam, setInspectedTeam] = useState<any | null>(null);
+  const [mobilePanel, setMobilePanel] = useState<'teams' | 'squad' | 'feed'>('teams');
   const [chatText, setChatText] = useState('');
 
   useEffect(() => {
@@ -240,6 +245,71 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
   const isHighBidder = Boolean(hasValidBid && live?.highBidderId === user?.uid);
   const progressPct = timerProgress(secondsLeft, totalTimerSec);
 
+  const playerMap = useMemo(() => {
+    const map = new Map<string, any>();
+    IPL_PLAYERS.forEach((p) => map.set(p.id, p));
+    return map;
+  }, []);
+
+  const activeHumans = useMemo(() => {
+    return (room?.players || []).filter(
+      (p) => p.team && !p.isBot && !String(p.id || '').startsWith('bot_')
+    );
+  }, [room?.players]);
+
+  const currentPasses = ((live as any)?.passes || {}) as Record<string, boolean>;
+  const passedCount = activeHumans.filter((p) => currentPasses[p.id]).length;
+  const hasUserPassed = Boolean(user?.uid && currentPasses[user.uid]);
+
+  const upcomingLots = useMemo(() => {
+    const order = Array.isArray(room?.playerOrder) ? room.playerOrder : [];
+    const curIdx = toFiniteNumber(live?.currentPlayerIndex, 0);
+    const q = queueQuery.trim().toLowerCase();
+    return order
+      .slice(curIdx + 1, curIdx + 41)
+      .map((entry: string | number, offset: number) => ({
+        lotNumber: curIdx + offset + 2,
+        player:
+          typeof entry === 'string'
+            ? playerMap.get(entry)
+            : IPL_PLAYERS[entry],
+      }))
+      .filter((item) => {
+        if (!item.player) return false;
+        if (!q) return true;
+        const hay = `${item.player.name} ${item.player.role || ''} ${item.player.set || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+  }, [room?.playerOrder, live?.currentPlayerIndex, queueQuery, playerMap]);
+
+  const myEnrichedSquad = useMemo(() => {
+    return (myTeam?.squad || []).map((entry: any) => {
+      const id = typeof entry === 'string' ? entry : entry?.id || entry?.playerId;
+      const info = playerMap.get(id) || {};
+      return {
+        ...info,
+        ...(typeof entry === 'object' ? entry : {}),
+        id,
+        name: entry?.name || info.name || 'Player',
+      };
+    });
+  }, [myTeam?.squad, playerMap]);
+
+  const myDeptBalance = useMemo(
+    () =>
+      computeSquadDepartmentBalance(myEnrichedSquad, myEnrichedSquad.length === 0) as {
+        overallScore?: number;
+        verdict?: string;
+      },
+    [myEnrichedSquad]
+  );
+
+  const handleShareRoom = async () => {
+    await Share.share({
+      message: `Join my live IPL Auction Room #${roomId}! Open the app and enter code ${roomId}.`,
+    }).catch(() => {});
+  };
+
   if (loading && !room) {
     return (
       <SafeAreaView style={[styles.center, { backgroundColor: colors.bg }]}>
@@ -288,6 +358,22 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
           </Text>
         </View>
         <View style={styles.hostRow}>
+          <TouchableOpacity
+            onPress={() => setShowUpcomingQueue(true)}
+            accessibilityLabel="View upcoming players queue"
+            style={[styles.miniAction, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <Ionicons name="list-outline" size={17} color={colors.accent} />
+          </TouchableOpacity>
+          {activeServer !== SERVER_LOCAL && (
+            <TouchableOpacity
+              onPress={handleShareRoom}
+              accessibilityLabel="Share room code"
+              style={[styles.miniAction, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Ionicons name="share-social-outline" size={16} color={colors.primary} />
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             onPress={() => setShowHowItWorks(true)}
             style={[styles.miniAction, { backgroundColor: colors.card, borderColor: colors.border }]}
@@ -432,6 +518,33 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
                 </View>
               </View>
 
+              {currentPlayer?.stats && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {Object.entries(currentPlayer.stats)
+                    .slice(0, 5)
+                    .map(([k, v]) => (
+                      <View
+                        key={k}
+                        style={{
+                          paddingHorizontal: 9,
+                          paddingVertical: 5,
+                          borderRadius: 9,
+                          backgroundColor: colors.surfaceAlt,
+                          borderWidth: 1,
+                          borderColor: colors.border,
+                        }}
+                      >
+                        <Text style={{ fontSize: 9, fontWeight: '800', color: colors.textMuted }}>
+                          {k.toUpperCase()}
+                        </Text>
+                        <Text style={{ fontSize: 12, fontWeight: '900', color: colors.text }}>
+                          {String(v ?? '—')}
+                        </Text>
+                      </View>
+                    ))}
+                </View>
+              )}
+
               {/* Thinking Indicator & Sold/Unsold Announcement */}
               {live?.status === 'bidding' && live?.thinkingBot?.name && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: 'rgba(245,158,11,0.14)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.35)' }}>
@@ -563,10 +676,19 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
                       onPress={votePass}
                       style={[
                         styles.passBtn,
-                        { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+                        {
+                          borderColor: hasUserPassed ? colors.accent : colors.border,
+                          backgroundColor: hasUserPassed ? colors.badgeBg : colors.surfaceAlt,
+                        },
                       ]}
                     >
-                      <Text style={[styles.passText, { color: colors.textMuted }]}>Pass Lot</Text>
+                      <Text style={[styles.passText, { color: hasUserPassed ? colors.accent : colors.textMuted }]}>
+                        {activeServer !== SERVER_LOCAL && activeHumans.length > 1
+                          ? hasUserPassed
+                            ? `Passed (${passedCount}/${activeHumans.length})`
+                            : `Pass (${passedCount}/${activeHumans.length})`
+                          : 'Pass Lot'}
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -630,9 +752,27 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
                       { color: mobilePanel === 'teams' ? '#FFF' : colors.textMuted },
                     ]}
                   >
-                    Franchise Budgets ({roomTeams.length})
+                    Teams ({roomTeams.length})
                   </Text>
                 </TouchableOpacity>
+                {myTeam && (
+                  <TouchableOpacity
+                    onPress={() => setMobilePanel('squad')}
+                    style={[
+                      styles.panelTab,
+                      mobilePanel === 'squad' && { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.panelTabText,
+                        { color: mobilePanel === 'squad' ? '#FFF' : colors.textMuted },
+                      ]}
+                    >
+                      My Squad ({myEnrichedSquad.length})
+                    </Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   onPress={() => setMobilePanel('feed')}
                   style={[
@@ -646,12 +786,66 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
                       { color: mobilePanel === 'feed' ? '#FFF' : colors.textMuted },
                     ]}
                   >
-                    Activity &amp; Chat
+                    Chat &amp; Feed
                   </Text>
                 </TouchableOpacity>
               </View>
 
-              {mobilePanel === 'teams' ? (
+              {mobilePanel === 'squad' ? (
+                <View style={{ gap: 8 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: 10,
+                      borderRadius: 12,
+                      backgroundColor: colors.surfaceAlt,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <View>
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: colors.textMuted }}>
+                        SQUAD BALANCE
+                      </Text>
+                      <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                        {myDeptBalance?.verdict || 'Building Squad'}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 18, fontWeight: '900', color: colors.accent }}>
+                      {Number(myDeptBalance?.overallScore || 0).toFixed(0)}
+                    </Text>
+                  </View>
+                  {myEnrichedSquad.length === 0 ? (
+                    <Text style={[styles.feedLine, { color: colors.textMuted }]}>
+                      You haven&apos;t signed any players yet. Raise your paddle!
+                    </Text>
+                  ) : (
+                    myEnrichedSquad.map((p: any, idx: number) => (
+                      <View
+                        key={p.id || idx}
+                        style={[styles.teamRow, { borderColor: colors.border }]}
+                      >
+                        <View style={[styles.teamRowLeft, { flex: 1 }]}>
+                          <PlayerAvatar name={p.name} uri={p.image} size={34} accentColor={colors.accent} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.teamRowName, { color: colors.text }]} numberOfLines={1}>
+                              {p.name}
+                            </Text>
+                            <Text style={[styles.teamRowSub, { color: colors.textMuted }]}>
+                              {p.role || 'Player'} • {p.country || 'IND'}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={[styles.teamPurse, { color: colors.accent }]}>
+                          {p.bid != null ? `₹${formatCrores(p.bid)} Cr` : 'Retained'}
+                        </Text>
+                      </View>
+                    ))
+                  )}
+                </View>
+              ) : mobilePanel === 'teams' ? (
                 <View style={styles.teamList}>
                   {roomTeams.map((t) => {
                     const mgr = (room?.players || []).find((p) => p.team === t.teamId);
@@ -663,8 +857,9 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
                       ? '#F59E0B'
                       : '#6B7280';
                     return (
-                    <View
+                    <TouchableOpacity
                       key={t.userId || t.teamId}
+                      onPress={() => setInspectedTeam(t)}
                       style={[styles.teamRow, { borderColor: colors.border }]}
                     >
                       <View style={styles.teamRowLeft}>
@@ -682,10 +877,13 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
                           </Text>
                         </View>
                       </View>
-                      <Text style={[styles.teamPurse, { color: colors.accent }]}>
-                        ₹{formatCrores(t.budgetRemaining || 0)} Cr
-                      </Text>
-                    </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={[styles.teamPurse, { color: colors.accent }]}>
+                          ₹{formatCrores(t.budgetRemaining || 0)} Cr
+                        </Text>
+                        <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+                      </View>
+                    </TouchableOpacity>
                     );
                   })}
                 </View>
@@ -746,6 +944,150 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
           </View>
         </View>
       </ScrollView>
+
+      <Modal visible={showUpcomingQueue} animationType="slide" transparent onRequestClose={() => setShowUpcomingQueue(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', justifyContent: 'center', padding: 16 }}>
+          <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 20, maxHeight: '85%', padding: 16, gap: 10 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                Upcoming Players ({upcomingLots.length})
+              </Text>
+              <TouchableOpacity onPress={() => setShowUpcomingQueue(false)}>
+                <Ionicons name="close" size={22} color={colors.text} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              value={queueQuery}
+              onChangeText={setQueueQuery}
+              placeholder="Search upcoming lots..."
+              placeholderTextColor={colors.textMuted}
+              style={{
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceAlt,
+                color: colors.text,
+                paddingHorizontal: 10,
+                paddingVertical: 8,
+                fontSize: 12,
+              }}
+            />
+            <ScrollView contentContainerStyle={{ gap: 8 }}>
+              {upcomingLots.length === 0 ? (
+                <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                  No upcoming lots found.
+                </Text>
+              ) : (
+                upcomingLots.map((item) => (
+                  <View
+                    key={`${item.lotNumber}-${item.player.id}`}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: 8,
+                      borderRadius: 12,
+                      backgroundColor: colors.surfaceAlt,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                      <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '900', width: 32 }}>
+                        #{item.lotNumber}
+                      </Text>
+                      <PlayerAvatar name={item.player.name} uri={item.player.image} size={34} accentColor={colors.accent} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }} numberOfLines={1}>
+                          {item.player.name}
+                        </Text>
+                        <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>
+                          {item.player.role || 'Player'} • {item.player.set || 'Pool'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={{ color: colors.accent, fontSize: 11.5, fontWeight: '900' }}>
+                      ₹{formatCrores(item.player.basePrice || 0)} Cr
+                    </Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal visible={Boolean(inspectedTeam)} animationType="slide" transparent onRequestClose={() => setInspectedTeam(null)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', justifyContent: 'center', padding: 16 }}>
+          <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 20, maxHeight: '85%', padding: 16, gap: 10 }}>
+            {inspectedTeam && (
+              <>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <TeamCrestBadge teamId={inspectedTeam.teamId} size="sm" />
+                    <View>
+                      <Text style={{ color: colors.text, fontSize: 16, fontWeight: '900' }}>
+                        {inspectedTeam.teamId} • {inspectedTeam.teamName}
+                      </Text>
+                      <Text style={{ color: colors.accent, fontSize: 11.5, fontWeight: '800' }}>
+                        Purse Left: ₹{formatCrores(inspectedTeam.budgetRemaining || 0)} Cr • {(inspectedTeam.squad || []).length} Players
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity onPress={() => setInspectedTeam(null)}>
+                    <Ionicons name="close" size={22} color={colors.text} />
+                  </TouchableOpacity>
+                </View>
+                <ScrollView contentContainerStyle={{ gap: 8 }}>
+                  {(inspectedTeam.squad || []).length === 0 ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                      No players signed yet.
+                    </Text>
+                  ) : (
+                    (inspectedTeam.squad || []).map((entry: any, idx: number) => {
+                      const id = typeof entry === 'string' ? entry : entry?.id || entry?.playerId;
+                      const info = playerMap.get(id) || {};
+                      const name = entry?.name || info.name || 'Player';
+                      const role = entry?.role || info.role || 'Player';
+                      const country = entry?.country || info.country || 'IND';
+                      const img = entry?.image || info.image || '';
+                      const bid = typeof entry === 'object' ? entry?.bid : null;
+                      return (
+                        <View
+                          key={`${id}-${idx}`}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingVertical: 6,
+                            borderBottomWidth: 1,
+                            borderColor: colors.border,
+                          }}
+                        >
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                            <PlayerAvatar name={name} uri={img} size={34} accentColor={colors.accent} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ color: colors.text, fontSize: 13, fontWeight: '800' }} numberOfLines={1}>
+                                {name}
+                              </Text>
+                              <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>
+                                {role} • {country}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '900' }}>
+                            {bid != null ? `₹${formatCrores(bid)} Cr` : 'Retained'}
+                          </Text>
+                        </View>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              </>
+            )}
+          </View>
+        </SafeAreaView>
+      </Modal>
 
       <Modal visible={showHowItWorks} animationType="slide" transparent onRequestClose={() => setShowHowItWorks(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.88)', justifyContent: 'center', padding: 16 }}>

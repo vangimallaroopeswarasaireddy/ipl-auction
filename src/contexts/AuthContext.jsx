@@ -58,9 +58,40 @@ export function formatAuthError(error) {
   return msg || 'Authentication failed. Please try again.';
 }
 
+const LOCAL_MANAGER_KEY = 'ipl_auction_web_local_manager';
+
+function getOrCreateLocalManager() {
+  try {
+    const raw = localStorage.getItem(LOCAL_MANAGER_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.uid) return parsed;
+    }
+  } catch {
+    // Ignore storage parse error
+  }
+  const id = `local_guest_web_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const localUser = {
+    id,
+    uid: id,
+    email: null,
+    displayName: 'Manager',
+    isAnonymous: true,
+    isGuest: true,
+    roles: ['user'],
+  };
+  try {
+    localStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(localUser));
+  } catch {
+    // Ignore quota errors
+  }
+  return localUser;
+}
+
 const AuthContext = createContext({
   user: null,
-  loading: true,
+  loading: false,
+  ensureCloudSession: async () => null,
   loginWithGoogle: async () => {},
   loginAsGuest: async () => {},
   loginWithEmail: async () => {},
@@ -79,7 +110,7 @@ export const useAuth = () => {
 };
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => getStoredUser());
+  const [user, setUser] = useState(() => getStoredUser() || getOrCreateLocalManager());
   const [loading, setLoading] = useState(() => {
     const cached = getStoredUser();
     const hasAccess = Boolean(getAccessToken());
@@ -89,7 +120,7 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const unsubscribe = subscribeAuthSession((nextUser) => {
-      setUser(nextUser);
+      setUser(nextUser || getOrCreateLocalManager());
     });
 
     let active = true;
@@ -100,7 +131,10 @@ export const AuthProvider = ({ children }) => {
         const hasRefresh = Boolean(getRefreshToken());
 
         if (!hasAccess && !hasRefresh) {
-          if (active) setLoading(false);
+          if (active) {
+            setUser((prev) => prev || getOrCreateLocalManager());
+            setLoading(false);
+          }
           return;
         }
 
@@ -116,7 +150,7 @@ export const AuthProvider = ({ children }) => {
         }
       } catch (err) {
         if (err?.status === 401 || !getAccessToken()) {
-          if (active) setUser(null);
+          if (active) setUser(getOrCreateLocalManager());
         }
       } finally {
         if (active) setLoading(false);
@@ -179,6 +213,21 @@ export const AuthProvider = ({ children }) => {
     return nextUser;
   }, []);
 
+  const ensureCloudSession = useCallback(async (displayName) => {
+    const cleanName = (displayName || user?.displayName || 'Manager').trim() || 'Manager';
+    const token = getAccessToken();
+    if (token && user && !String(user.uid || '').startsWith('local_guest_')) {
+      return user;
+    }
+    const nextUser = await loginAsGuest(cleanName);
+    try {
+      localStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(nextUser));
+    } catch {
+      // Ignore storage error
+    }
+    return nextUser;
+  }, [user, loginAsGuest]);
+
   const loginWithEmail = useCallback(async (email, password) => {
     const res = await apiFetch('/api/auth/login', {
       method: 'POST',
@@ -230,6 +279,17 @@ export const AuthProvider = ({ children }) => {
     const cleanName = (displayName || '').trim();
 
     if (!cleanName || !user) return user;
+
+    if (String(user.uid || '').startsWith('local_guest_')) {
+      const updated = { ...user, displayName: cleanName };
+      try {
+        localStorage.setItem(LOCAL_MANAGER_KEY, JSON.stringify(updated));
+      } catch {
+        // Ignore storage error
+      }
+      setUser(updated);
+      return updated;
+    }
 
     await apiFetch('/api/users/profile', {
       method: 'PUT',
@@ -322,6 +382,7 @@ export const AuthProvider = ({ children }) => {
     () => ({
       user,
       loading,
+      ensureCloudSession,
       loginWithGoogle,
       loginAsGuest,
       loginWithEmail,
@@ -336,6 +397,7 @@ export const AuthProvider = ({ children }) => {
     [
       user,
       loading,
+      ensureCloudSession,
       loginWithGoogle,
       loginAsGuest,
       loginWithEmail,

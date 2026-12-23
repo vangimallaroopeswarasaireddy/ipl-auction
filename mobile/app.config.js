@@ -21,6 +21,15 @@ module.exports = ({ config }) => {
   name: 'IPL Auction',
   slug: 'ipl-auction',
   version: '2.0.0',
+  runtimeVersion: {
+    policy: 'appVersion',
+  },
+  updates: {
+    url: 'https://u.expo.dev/8bd25497-424f-431a-8d0c-5bf8930912af',
+    enabled: true,
+    checkAutomatically: 'ON_LOAD',
+    fallbackToCacheTimeout: 0,
+  },
   orientation: 'default',
   icon: './assets/icon.png',
   scheme: uniqueSchemes.length === 1 ? uniqueSchemes[0] : uniqueSchemes,

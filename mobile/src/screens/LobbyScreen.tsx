@@ -173,6 +173,41 @@ export function LobbyScreen({ route, navigation }: { route: any; navigation: any
           </View>
         )}
 
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, paddingVertical: 12 }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <View>
+              <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>MODE</Text>
+              <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                {(room?.auctionType || 'mega').toUpperCase()}
+              </Text>
+            </View>
+            <View>
+              <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>PURSE</Text>
+              <Text style={{ fontSize: 13, fontWeight: '900', color: colors.accent }}>
+                ₹{formatCrores(room?.settings?.budget || (room?.auctionType === 'mini' ? 130 : room?.auctionType === 'sprint11' ? 90 : room?.auctionType === 'mini5' ? 60 : room?.auctionType === 'legends' ? 100 : 120))} Cr
+              </Text>
+            </View>
+            <View>
+              <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>SQUAD CAP</Text>
+              <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                {room?.squadLimit || 25} Players
+              </Text>
+            </View>
+            <View>
+              <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>OVERSEAS</Text>
+              <Text style={{ fontSize: 13, fontWeight: '900', color: colors.text }}>
+                Max {room?.overseasLimit || 8}
+              </Text>
+            </View>
+            <View>
+              <Text style={{ fontSize: 9.5, fontWeight: '800', color: colors.textMuted }}>BID TIMER</Text>
+              <Text style={{ fontSize: 13, fontWeight: '900', color: colors.primary }}>
+                {room?.settings?.bidTimer || 10}s
+              </Text>
+            </View>
+          </View>
+        </View>
+
         <View style={[styles.layout, isTablet && styles.layoutTablet]}>
           {/* Franchises Column */}
           <View style={[styles.card, isTablet && styles.flex, { backgroundColor: colors.card, borderColor: colors.border }]}>

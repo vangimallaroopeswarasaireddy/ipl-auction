@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -16,9 +17,10 @@ import {
   countOverseas,
   formatCrores,
 } from '../../../shared/index.js';
+import { PlayerAvatar } from '../components/PlayerAvatar';
 import { TeamCrestBadge } from '../components/TeamCrestBadge';
 import { useAuction } from '../contexts/AuctionContext';
-import { fetchTeamsForAuction } from '../services/directoryApi';
+import { fetchTeamsForAuction, generateAuctionAiRating } from '../services/directoryApi';
 import { loadLocalSoloRoomAsync } from '../services/localStorageEngine';
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
 
@@ -32,6 +34,8 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
   const [loadingFallback, setLoadingFallback] = useState(false);
   const [activeTab, setActiveTab] = useState<'squads' | 'top' | 'unsold'>('squads');
+  const [aiReport, setAiReport] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
 
   useEffect(() => {
     if (roomId) {
@@ -77,6 +81,7 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
           id: `${t.teamId}_${id}`,
           playerName: entry?.name || info.name || id,
           role: entry?.role || info.role || 'Player',
+          image: entry?.image || info.image || '',
           teamId: t.teamId || t.team_id,
           managerName: t.teamName || '',
           bid,
@@ -95,6 +100,7 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
           id: r.id || r.player_id,
           name: info.name || r.player_id,
           role: info.role || 'Player',
+          image: info.image || '',
           basePrice: info.basePrice ?? null,
         };
       });
@@ -136,6 +142,37 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
       .sort((a, b) => b.score - a.score);
   }, [effectiveTeams, playerMap]);
 
+  const handleShareSummary = async () => {
+    const winner = rankedTeams[0];
+    const lines = [
+      `IPL Auction Summary #${roomId}`,
+      `Sold: ${totalSoldCount} | Total Spent: ₹${formatCrores(totalSpentAll)} Cr`,
+      winner ? `Top Ranked: ${winner.teamId} (Score ${winner.score.toFixed(0)})` : '',
+      topBuys[0] ? `Top Buy: ${topBuys[0].playerName} (${topBuys[0].teamId}) ₹${formatCrores(topBuys[0].bid)} Cr` : '',
+    ].filter(Boolean);
+    await Share.share({ message: lines.join('\n') }).catch(() => {});
+  };
+
+  const handleRunAiScout = async () => {
+    if (!roomId || server === SERVER_LOCAL) {
+      setAiReport('AI Scout cloud analysis is available for online backend rooms.');
+      return;
+    }
+    setAiBusy(true);
+    try {
+      const res: any = await generateAuctionAiRating(roomId, true);
+      if (typeof res?.analysis === 'string') {
+        setAiReport(res.analysis);
+      } else if (res?.analysis?.summary) {
+        setAiReport(String(res.analysis.summary));
+      } else {
+        setAiReport(res?.error || 'AI Scout analysis is not available for this room yet.');
+      }
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
       <View style={[styles.topBar, { borderColor: colors.border }]}>
@@ -148,6 +185,9 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
             {room?.auctionType?.toUpperCase() || 'FINAL'} • {rankedTeams.length} Franchises
           </Text>
         </View>
+        <TouchableOpacity onPress={handleShareSummary} style={styles.backBtn}>
+          <Ionicons name="share-outline" size={20} color={colors.accent} />
+        </TouchableOpacity>
       </View>
 
       {loadingFallback && rankedTeams.length === 0 ? (
@@ -178,6 +218,32 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
                 <Text style={[styles.scoreNum, { color: colors.danger }]}>{unsoldPlayers.length}</Text>
               </View>
             </View>
+            <TouchableOpacity
+              disabled={aiBusy}
+              onPress={handleRunAiScout}
+              style={{
+                marginTop: 4,
+                borderRadius: 12,
+                paddingVertical: 10,
+                paddingHorizontal: 14,
+                backgroundColor: colors.primary,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                opacity: aiBusy ? 0.65 : 1,
+              }}
+            >
+              <Ionicons name="sparkles" size={14} color="#FFF" />
+              <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '800' }}>
+                {aiBusy ? 'Analyzing Squads...' : 'Run AI Scout Analysis'}
+              </Text>
+            </TouchableOpacity>
+            {aiReport && (
+              <Text style={{ color: colors.textMuted, fontSize: 12, lineHeight: 18 }}>
+                {aiReport}
+              </Text>
+            )}
           </View>
 
           {/* Tab Switcher */}
@@ -222,9 +288,10 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
                   >
                     <View style={styles.teamLeft}>
                       <Text style={{ fontSize: 14, fontWeight: '900', color: colors.textMuted }}>#{i + 1}</Text>
+                      <PlayerAvatar name={p.playerName} uri={p.image} size={42} accentColor={colors.accent} />
                       <TeamCrestBadge teamId={p.teamId || 'MI'} size="sm" />
                       <View style={styles.flex}>
-                        <Text style={[styles.teamTitle, { color: colors.text }]}>{p.playerName}</Text>
+                        <Text style={[styles.teamTitle, { color: colors.text }]} numberOfLines={1}>{p.playerName}</Text>
                         <Text style={[styles.teamMeta, { color: colors.textMuted }]}>
                           {p.role} • {p.teamId}{p.managerName ? ` (${p.managerName})` : ''}
                         </Text>
@@ -247,9 +314,12 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
                     key={p.id}
                     style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.card, borderColor: colors.border }]}
                   >
-                    <View>
-                      <Text style={[styles.teamTitle, { color: colors.text }]}>{p.name}</Text>
-                      <Text style={[styles.teamMeta, { color: colors.textMuted }]}>{p.role}</Text>
+                    <View style={styles.teamLeft}>
+                      <PlayerAvatar name={p.name} uri={p.image} size={38} accentColor={colors.danger} />
+                      <View style={styles.flex}>
+                        <Text style={[styles.teamTitle, { color: colors.text }]} numberOfLines={1}>{p.name}</Text>
+                        <Text style={[styles.teamMeta, { color: colors.textMuted }]}>{p.role}</Text>
+                      </View>
                     </View>
                     <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '900' }}>
                       UNSOLD
@@ -310,10 +380,13 @@ export function SummaryScreen({ route, navigation }: { route: any; navigation: a
                         </Text>
                       ) : (
                         team.enrichedSquad.map((p: any, idx: number) => (
-                          <View key={p.id || idx} style={styles.rosterRow}>
-                            <Text style={[styles.playerName, { color: colors.text }]}>
-                              {idx + 1}. {p.name}
-                            </Text>
+                          <View key={p.id || idx} style={[styles.rosterRow, { alignItems: 'center' }]}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                              <PlayerAvatar name={p.name} uri={p.image} size={30} accentColor={colors.accent} />
+                              <Text style={[styles.playerName, { color: colors.text, flex: 1 }]} numberOfLines={1}>
+                                {idx + 1}. {p.name}
+                              </Text>
+                            </View>
                             <Text style={[styles.playerPrice, { color: colors.accent }]}>
                               {p.bid != null ? `₹${formatCrores(p.bid)} Cr` : 'Retained'}
                             </Text>
