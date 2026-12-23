@@ -80,10 +80,19 @@ test('security hardening: production secret enforcement, CORS, solo sync validat
       JWT_REFRESH_SECRET: 'identical_32_char_secret_for_both_tokens_12345',
     })
   );
+  assert.throws(() =>
+    loadServerConfig({
+      NODE_ENV: 'production',
+      JWT_ACCESS_SECRET: 'prod_access_secret_unique_random_value_64chars_minimum_xyz123',
+      JWT_REFRESH_SECRET: 'prod_refresh_secret_unique_random_value_64chars_minimum_abc789',
+      DATABASE_URL: '',
+    })
+  );
   const validProd = loadServerConfig({
     NODE_ENV: 'production',
     JWT_ACCESS_SECRET: 'prod_access_secret_unique_random_value_64chars_minimum_xyz123',
     JWT_REFRESH_SECRET: 'prod_refresh_secret_unique_random_value_64chars_minimum_abc789',
+    DATABASE_URL: 'postgres://iplauction:test@localhost:5432/ipl_auction_test',
   });
   assert.equal(validProd.isProd, true);
 
@@ -93,6 +102,7 @@ test('security hardening: production secret enforcement, CORS, solo sync validat
     CORS_ORIGINS: 'https://www.iplauctionlive.com',
     JWT_ACCESS_SECRET: 'prod_access_secret_unique_random_value_64chars_minimum_xyz123',
     JWT_REFRESH_SECRET: 'prod_refresh_secret_unique_random_value_64chars_minimum_abc789',
+    DATABASE_URL: 'postgres://iplauction:test@localhost:5432/ipl_auction_test',
     AUTH_RATE_LIMIT_MAX: '5',
   });
 
