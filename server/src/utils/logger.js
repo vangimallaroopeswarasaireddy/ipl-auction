@@ -1,12 +1,25 @@
 const SENSITIVE_KEYS = new Set([
   'password',
-  'passwordHash',
+  'passwordhash',
   'password_hash',
-  'refreshToken',
-  'accessToken',
+  'refreshtoken',
+  'accesstoken',
   'authorization',
   'jwt',
   'token',
+  'apikey',
+  'secret',
+  'credential',
+  'resettoken',
+  'devresettoken',
+  'cookie',
+  'set-cookie',
+  'databaseurl',
+  'jwtaccesssecret',
+  'jwtrefreshsecret',
+  'adminpassword',
+  'groqapikey',
+  'expoaccesstoken',
 ]);
 
 function redact(value, depth = 0) {
@@ -15,7 +28,7 @@ function redact(value, depth = 0) {
   if (typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      out[k] = SENSITIVE_KEYS.has(k) ? '[REDACTED]' : redact(v, depth + 1);
+      out[k] = SENSITIVE_KEYS.has(k.toLowerCase()) ? '[REDACTED]' : redact(v, depth + 1);
     }
     return out;
   }

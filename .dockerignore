@@ -5,7 +5,15 @@ dist
 mobile/dist
 mobile/.expo
 server/backups
+backups
+guest-response.json
 .git
 .env
+.env.*
 server/.env
 mobile/.env
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.crt

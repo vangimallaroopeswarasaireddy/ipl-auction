@@ -105,7 +105,20 @@ export function createServerApp({
     },
   });
 
+  const resetPasswordLimiter = rateLimit({
+    windowMs: config.rateLimitWindowMs || 60_000,
+    max: Math.min(config.authRateLimitMax || 25, 10),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: 'Too many password reset attempts. Try again shortly.',
+      code: 'RESET_RATE_LIMITED',
+    },
+  });
+
   app.use('/api', globalLimiter);
+  app.use('/api/auth/forgot-password', resetPasswordLimiter);
+  app.use('/api/auth/reset-password', resetPasswordLimiter);
   app.use('/api/auth', (req, res, next) => {
     if (req.method === 'GET' && req.path === '/me') return next();
     return authLimiter(req, res, next);
@@ -185,12 +198,12 @@ export function createServerApp({
   );
 
   app.get('/api/openapi.json', (req, res) => {
-    const proto =
-      req.headers['x-forwarded-proto'] || req.protocol || 'http';
-
-    const base = req.get('host')
-      ? `${proto}://${req.get('host')}`
-      : config.appBaseUrl;
+    let base = config.appBaseUrl;
+    if (!config.isProd) {
+      const proto = req.protocol || 'http';
+      const host = req.get('host');
+      if (host) base = `${proto}://${host}`;
+    }
 
     res.json(buildOpenApiSpec(base));
   });

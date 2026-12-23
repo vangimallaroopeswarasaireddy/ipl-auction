@@ -99,8 +99,13 @@ export function createCatalogRoutes({ db, auth }) {
     const conditions = [];
     const params = [];
     if (search) {
-      params.push(`%${search}%`);
-      conditions.push(`LOWER(p.name) LIKE $${params.length}`);
+      const sanitized = search.replace(/[%_\\]/g, '');
+      if (sanitized) {
+        params.push(`%${sanitized}%`);
+        conditions.push(`LOWER(p.name) LIKE $${params.length}`);
+      } else {
+        conditions.push('FALSE');
+      }
     }
     if (role && role !== 'All') {
       if (role.toLowerCase() === 'batsman' || role.toLowerCase() === 'batter') {

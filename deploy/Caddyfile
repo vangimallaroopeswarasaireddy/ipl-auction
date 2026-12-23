@@ -17,6 +17,7 @@ www.{$ROOT_DOMAIN:iplauctionlive.com}, admin.{$ROOT_DOMAIN:iplauctionlive.com} {
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        X-Permitted-Cross-Domain-Policies "none"
         -Server
     }
 
@@ -54,6 +55,7 @@ api.{$ROOT_DOMAIN:iplauctionlive.com} {
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        X-Permitted-Cross-Domain-Policies "none"
         -Server
     }
 

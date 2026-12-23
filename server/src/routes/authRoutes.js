@@ -20,7 +20,7 @@ import {
 
 const registerSchema = z.object({
   email: z.string().email().max(180).transform((v) => v.trim().toLowerCase()),
-  password: z.string().min(6).max(128),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   displayName: z.string().trim().min(2).max(60),
   favoriteTeam: z.string().trim().max(10).optional().default('MI'),
   platform: z.enum(['web', 'android', 'ios']).optional().default('web'),
@@ -43,12 +43,12 @@ const googleSchema = z.object({
 });
 
 const refreshSchema = z.object({
-  refreshToken: z.string().min(20),
+  refreshToken: z.string().min(20).max(512),
 });
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
-  newPassword: z.string().min(6).max(128),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(128),
 });
 
 const forgotPasswordSchema = z.object({
@@ -57,8 +57,8 @@ const forgotPasswordSchema = z.object({
 
 const resetPasswordSchema = z.object({
   email: z.string().email().max(180).transform((v) => v.trim().toLowerCase()),
-  resetToken: z.string().trim().min(6).max(128),
-  newPassword: z.string().min(6).max(128),
+  resetToken: z.string().trim().min(8).max(128),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(128),
 });
 
 export function createAuthRoutes({
@@ -435,9 +435,14 @@ export function createAuthRoutes({
       );
 
       const user = userRes.rows[0];
+      const DUMMY_SCRYPT_HASH =
+        'scrypt:00000000000000000000000000000000:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
+      const passwordOk = await verifyPassword(
+        password,
+        user?.password_hash || DUMMY_SCRYPT_HASH
+      );
 
-      if (!user || !user.password_hash ||
-          !(await verifyPassword(password, user.password_hash))) {
+      if (!user || !user.password_hash || !passwordOk) {
         throw new HttpError(
           401,
           'Invalid email or password.',
@@ -616,7 +621,10 @@ export function createAuthRoutes({
     '/logout',
     auth.optionalAuth,
     asyncHandler(async (req, res) => {
-      const refreshToken = req.body?.refreshToken;
+      const refreshToken =
+        typeof req.body?.refreshToken === 'string' && req.body.refreshToken.length <= 512
+          ? req.body.refreshToken
+          : null;
 
       if (refreshToken) {
         await db.query(
@@ -768,7 +776,7 @@ export function createAuthRoutes({
 
       if (account?.is_active) {
         devResetToken = crypto
-          .randomBytes(4)
+          .randomBytes(16)
           .toString('hex')
           .toUpperCase();
 

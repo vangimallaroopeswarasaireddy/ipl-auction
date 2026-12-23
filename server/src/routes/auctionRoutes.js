@@ -62,6 +62,17 @@ const aiRatingSchema = z.object({
   force: z.boolean().optional().default(false),
 });
 
+const settleSchema = z.object({
+  action: z.enum(['auto', 'settle', 'sell', 'unsold', 'next', 'advance']).optional().default('auto'),
+});
+
+const pauseSchema = z.object({
+  action: z.enum(['pause', 'resume']).optional(),
+});
+
+const MAX_SSE_GLOBAL = 200;
+const MAX_SSE_PER_IP = 10;
+
 export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
   const router = express.Router();
 
@@ -73,7 +84,21 @@ export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
     })
   );
 
+  let sseTotalClients = 0;
+  const sseClientsByIp = new Map();
+
   router.get('/auctions/activity/stream', (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    const ipCount = sseClientsByIp.get(clientIp) || 0;
+    if (sseTotalClients >= MAX_SSE_GLOBAL || ipCount >= MAX_SSE_PER_IP) {
+      return res.status(429).json({
+        error: 'Too many active event stream connections.',
+        code: 'SSE_LIMIT_REACHED',
+      });
+    }
+    sseTotalClients += 1;
+    sseClientsByIp.set(clientIp, ipCount + 1);
+
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -130,6 +155,10 @@ export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
     const cleanup = () => {
       if (closed) return;
       closed = true;
+      sseTotalClients = Math.max(0, sseTotalClients - 1);
+      const curIpCount = (sseClientsByIp.get(clientIp) || 1) - 1;
+      if (curIpCount <= 0) sseClientsByIp.delete(clientIp);
+      else sseClientsByIp.set(clientIp, curIpCount);
       if (debounceTimer) clearTimeout(debounceTimer);
       clearInterval(keepAliveTimer);
       unsubActivity();
@@ -388,11 +417,12 @@ export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
   router.post(
     '/auctions/:id/settle',
     auth.authenticate,
+    validateBody(settleSchema),
     asyncHandler(async (req, res) => {
       const result = await auctionService.auctioneerSettleOrAdvance({
         roomId: req.params.id,
         userId: req.user.id,
-        action: req.body?.action || 'auto',
+        action: req.body.action,
       });
       res.json(result);
     })
@@ -401,12 +431,12 @@ export function createAuctionRoutes({ db, auth, auctionService, wsHub }) {
   router.post(
     '/auctions/:id/pause',
     auth.authenticate,
+    validateBody(pauseSchema),
     asyncHandler(async (req, res) => {
-      const action = req.body?.action === 'pause' || req.body?.action === 'resume' ? req.body.action : null;
       const result = await auctionService.togglePause({
         roomId: req.params.id,
         userId: req.user.id,
-        action,
+        action: req.body.action || null,
       });
       res.json(result);
     })

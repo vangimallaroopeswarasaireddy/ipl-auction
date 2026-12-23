@@ -39,6 +39,14 @@ export function loadServerConfig(overrides = {}) {
     .map((o) => o.trim())
     .filter(Boolean);
 
+  const databaseUrl =
+    env.DATABASE_URL ||
+    (isProd ? '' : 'postgres://iplauction:iplauction_dev_secret@localhost:5432/ipl_auction');
+
+  if (isProd && !databaseUrl) {
+    throw new Error('Fatal: DATABASE_URL must be configured in production.');
+  }
+
   return {
     nodeEnv,
     isProd,
@@ -46,7 +54,7 @@ export function loadServerConfig(overrides = {}) {
     host: env.HOST || '0.0.0.0',
     appBaseUrl: (env.APP_BASE_URL || `http://localhost:${env.PORT || 4000}`).replace(/\/+$/, ''),
     corsOrigins,
-    databaseUrl: env.DATABASE_URL || 'postgres://iplauction:iplauction_dev_secret@localhost:5432/ipl_auction',
+    databaseUrl,
     databaseSsl: String(env.DATABASE_SSL || '').toLowerCase() === 'true',
     databaseSslRejectUnauthorized:
       env.DATABASE_SSL_REJECT_UNAUTHORIZED === undefined

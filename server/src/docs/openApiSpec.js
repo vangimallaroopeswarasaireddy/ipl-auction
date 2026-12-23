@@ -138,12 +138,29 @@ export function renderDocsHtml() {
   <script>
     fetch('/api/openapi.json').then(r => r.json()).then(spec => {
       const root = document.getElementById('endpoints');
-      root.innerHTML = '';
+      root.textContent = '';
       Object.entries(spec.paths || {}).forEach(([path, ops]) => {
         Object.entries(ops).forEach(([method, meta]) => {
           const el = document.createElement('div');
           el.className = 'card';
-          el.innerHTML = '<div class="row"><span class="method ' + method + '">' + method + '</span><code>' + path + '</code><span class="tag">' + ((meta.tags || [])[0] || '') + '</span></div><div class="desc">' + (meta.summary || '') + (meta.security ? ' 🔒 Bearer JWT' : '') + '</div>';
+          const row = document.createElement('div');
+          row.className = 'row';
+          const methodBadge = document.createElement('span');
+          methodBadge.className = 'method ' + String(method || '').replace(/[^a-z]/gi, '');
+          methodBadge.textContent = String(method || '');
+          const codeEl = document.createElement('code');
+          codeEl.textContent = String(path || '');
+          const tagEl = document.createElement('span');
+          tagEl.className = 'tag';
+          tagEl.textContent = String((meta.tags || [])[0] || '');
+          row.appendChild(methodBadge);
+          row.appendChild(codeEl);
+          row.appendChild(tagEl);
+          const descEl = document.createElement('div');
+          descEl.className = 'desc';
+          descEl.textContent = String(meta.summary || '') + (meta.security ? ' 🔒 Bearer JWT' : '');
+          el.appendChild(row);
+          el.appendChild(descEl);
           root.appendChild(el);
         });
       });

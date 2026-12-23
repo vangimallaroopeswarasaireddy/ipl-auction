@@ -125,8 +125,14 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
         }
       }
       return { ok: true, auction: row };
-    } catch {
-      return { ok: true };
+    } catch (err) {
+      logger?.warn('WebSocket room eligibility check failed', { roomId, userId, error: err?.message });
+      return {
+        ok: false,
+        closeCode: 4000,
+        code: 'ELIGIBILITY_CHECK_FAILED',
+        error: 'Unable to verify room access right now. Please retry.',
+      };
     }
   }
 
@@ -377,11 +383,34 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
     };
   }
 
+  function isAllowedWsOrigin(origin) {
+    if (!origin) return true;
+    if (Array.isArray(config.corsOrigins) && config.corsOrigins.includes(origin)) {
+      return true;
+    }
+    if (
+      !config.isProd &&
+      (config.corsOrigins?.includes('*') ||
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:'))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   async function handleUpgrade(request, socket, head) {
     socket.on('error', () => {
       // Prevent unhandled socket ECONNRESET during upgrade handshakes
     });
     try {
+      const origin = request.headers.origin;
+      if (origin && !isAllowedWsOrigin(origin)) {
+        if (!socket.destroyed) socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+
       const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
       if (url.pathname !== '/ws') {
         if (!socket.destroyed) socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
@@ -499,17 +528,22 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
         }
         reqRoomId = msg.roomId || null;
         reqClientRequestId = msg.clientRequestId || null;
-        if (msg.type === 'auth:refresh' && msg.token) {
-          const decoded = verifyAccessToken(String(msg.token), config);
+        if (msg.type === 'auth:refresh' && typeof msg.token === 'string' && msg.token.length <= 4096) {
+          const decoded = verifyAccessToken(msg.token, config);
           if (decoded.sub !== currentMeta.user.id) {
             throw Object.assign(new Error('Token subject mismatch'), { code: 'UNAUTHORIZED' });
           }
+          const refreshedUser = await loadUserAuthContext(db, decoded.sub);
+          if (!refreshedUser) {
+            throw Object.assign(new Error('Account inactive or invalid'), { code: 'UNAUTHORIZED' });
+          }
+          currentMeta.user = refreshedUser;
           currentMeta.tokenExpMs = typeof decoded.exp === 'number' ? decoded.exp * 1000 : currentMeta.tokenExpMs;
           currentMeta.alive = true;
           currentMeta.lastPongAt = msgNow;
           return;
         }
-        if (msg.type === 'room:join' && msg.roomId) {
+        if (msg.type === 'room:join' && typeof msg.roomId === 'string' && msg.roomId) {
           await handleJoinRoom(ws, msg.roomId, { closeOnReject: false });
           return;
         }
@@ -556,7 +590,7 @@ export function createWebSocketHub({ db, config, logger, nowFn = () => Date.now(
           await auctionService.votePass({ roomId: msg.roomId, userId: currentMeta.user.id });
           return;
         }
-        if (msg.type === 'chat:send' && msg.roomId && msg.text && auctionService) {
+        if (msg.type === 'chat:send' && typeof msg.roomId === 'string' && msg.roomId && typeof msg.text === 'string' && msg.text.trim() && auctionService) {
           await auctionService.sendChatMessage({
             roomId: msg.roomId,
             user: currentMeta.user,

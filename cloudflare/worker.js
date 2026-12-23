@@ -84,20 +84,19 @@ function isAllowedOrigin(origin, env = {}) {
     const { hostname } = new URL(origin);
     const host = hostname.toLowerCase();
     const extraDomain = (env.ALLOWED_DOMAIN || '').toLowerCase();
+    const extraOrigins = String(env.CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (extraOrigins.includes(origin.toLowerCase())) return true;
+    const isDev = env.NODE_ENV !== 'production' && env.ENVIRONMENT !== 'production';
     return (
       host === 'iplauction.app' ||
       host.endsWith('.iplauction.app') ||
+      host === 'iplauctionlive.com' ||
+      host.endsWith('.iplauctionlive.com') ||
       (extraDomain && (host === extraDomain || host.endsWith(`.${extraDomain}`))) ||
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host === '[::1]' ||
-      host.endsWith('.web.app') ||
-      host.endsWith('.firebaseapp.com') ||
-      host.endsWith('.vercel.app') ||
-      host.endsWith('.pages.dev') ||
-      host.startsWith('192.168.') ||
-      host.startsWith('10.') ||
-      host.startsWith('172.')
+      (isDev && (host === 'localhost' || host === '127.0.0.1' || host === '[::1]'))
     );
   } catch {
     return false;
@@ -232,6 +231,9 @@ export default {
         status,
         headers: {
           'Content-Type': 'application/json',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
           ...getCorsHeaders(origin, env),
           ...extraHeaders,
         },
@@ -281,17 +283,23 @@ export default {
       });
     }
 
-    // 2. Mutating Operations Protection: Require allowed origin, verified client header, or valid Firebase ID Token
+    // 2. Mutating Operations Protection: Require a verified Firebase ID token when configured.
+    //    (Legacy fallback checks Origin/client header only when Firebase auth is not configured.)
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
-      const isAllowed =
-        isAllowedOrigin(origin, env) ||
-        ALLOWED_CLIENTS.has(clientHeader) ||
-        Boolean(verifiedUser);
-      if (!isAllowed) {
-        return new Response(JSON.stringify({ error: 'Unauthorized request source' }), {
-          status: 403,
-          headers: { 'Content-Type': 'application/json' },
-        });
+      const requireVerifiedAuth =
+        env.REQUIRE_FIREBASE_AUTH === 'true' || Boolean(env.FIREBASE_PROJECT_ID);
+      if (requireVerifiedAuth) {
+        if (!verifiedUser) {
+          return json({ error: 'Authentication required' }, 401);
+        }
+      } else {
+        const isAllowed =
+          isAllowedOrigin(origin, env) ||
+          ALLOWED_CLIENTS.has(clientHeader) ||
+          Boolean(verifiedUser);
+        if (!isAllowed) {
+          return json({ error: 'Unauthorized request source' }, 403);
+        }
       }
     }
 
@@ -512,9 +520,8 @@ Respond ONLY with valid JSON in this exact structure without markdown:
             });
 
             if (!groqRes.ok) {
-              const errText = await groqRes.text();
-              console.warn('[groq-error]', groqRes.status, errText);
-              return json({ success: false, error: `AI rating error (${groqRes.status}): ${errText.slice(0, 300)}` }, 200);
+              console.warn('[groq-error]', groqRes.status);
+              return json({ success: false, error: 'AI rating service temporarily unavailable.' }, 502);
             }
 
             const groqData = await groqRes.json();
@@ -540,7 +547,7 @@ Respond ONLY with valid JSON in this exact structure without markdown:
             return json({ success: false, error: 'Invalid analysis structure' }, 200);
           } catch (aiErr) {
             console.error('[ai-rating-error]', aiErr);
-            return json({ success: false, error: aiErr.message || 'AI rating failed' }, 200);
+            return json({ success: false, error: 'AI rating failed.' }, 500);
           }
         }
       }
