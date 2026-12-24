@@ -782,14 +782,14 @@ const LandingPage = () => {
             IPL Auction - Real-Time Multi-Platform Cricket Auction Simulator
           </h1>
 
-          <div className="hero-eyebrow-gradient text-[clamp(1.25rem,2.8vw,2.35rem)] font-pixel leading-none text-balance bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/60">
+          <div className="text-[clamp(0.95rem,1.6vw,1.1rem)] font-sans font-semibold tracking-[0.14em] uppercase text-sky-600 dark:text-[#00D4FF]">
             CREATE YOUR
           </div>
-          <div className="text-[clamp(2.1rem,5.6vw,3.85rem)] font-pixel leading-none uppercase text-balance mt-0.5 sm:mt-1 drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)]">
+          <div className="text-[clamp(2.5rem,6.2vw,4.5rem)] font-display font-extrabold leading-[0.96] tracking-tight uppercase text-balance mt-1 drop-shadow-[0_4px_20px_rgba(0,212,255,0.12)]">
             AUCTION ROOM
           </div>
 
-          <p className="text-xs sm:text-[13px] text-slate-400 font-pixel max-w-lg mx-auto mt-2 leading-relaxed px-1">
+          <p className="text-sm sm:text-[15px] text-slate-700 dark:text-slate-300 font-sans font-medium max-w-xl mx-auto mt-2.5 leading-relaxed px-3 py-1.5 rounded-2xl bg-white/60 dark:bg-transparent backdrop-blur-[6px] dark:backdrop-blur-none border border-slate-900/5 dark:border-transparent">
             The ultimate multiplayer IPL auction simulator and game. Host live
             IPL mega auctions with friends in real-time, choose your favorite
             franchise, bid strategically, and build a championship T20 squad.
@@ -961,14 +961,14 @@ const LandingPage = () => {
           IPL Auction - Real-Time Multi-Platform Cricket Auction Simulator
         </h1>
 
-        <div className="hero-eyebrow-gradient text-[clamp(1.25rem,2.8vw,2.35rem)] font-pixel leading-none text-balance bg-clip-text text-transparent bg-gradient-to-b from-white via-white/90 to-white/60">
+        <div className="text-[clamp(0.95rem,1.6vw,1.1rem)] font-sans font-semibold tracking-[0.14em] uppercase text-sky-600 dark:text-[#00D4FF]">
           CREATE YOUR
         </div>
-        <div className="text-[clamp(2.1rem,5.6vw,3.85rem)] font-pixel leading-none uppercase text-balance mt-0.5 sm:mt-1 drop-shadow-[0_2px_12px_rgba(255,255,255,0.08)]">
+        <div className="text-[clamp(2.5rem,6.2vw,4.5rem)] font-display font-extrabold leading-[0.96] tracking-tight uppercase text-balance mt-1 drop-shadow-[0_4px_20px_rgba(0,212,255,0.12)]">
           AUCTION ROOM
         </div>
 
-        <p className="text-xs sm:text-[13px] text-slate-400 font-pixel max-w-lg mx-auto mt-2 leading-relaxed px-1">
+        <p className="text-sm sm:text-[15px] text-slate-700 dark:text-slate-300 font-sans font-medium max-w-xl mx-auto mt-2.5 leading-relaxed px-3 py-1.5 rounded-2xl bg-white/60 dark:bg-transparent backdrop-blur-[6px] dark:backdrop-blur-none border border-slate-900/5 dark:border-transparent">
           The ultimate multiplayer IPL auction simulator and game. Host live IPL
           mega auctions with friends in real-time, choose your favorite
           franchise, bid strategically, and build a championship T20 squad.

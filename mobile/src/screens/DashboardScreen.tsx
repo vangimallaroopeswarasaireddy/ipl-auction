@@ -189,6 +189,26 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
 
         <OnboardingQuickGuide />
 
+        {/* Quick Stats Grid (reference design) */}
+        <View style={styles.statsRow}>
+          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>LIVE ROOMS</Text>
+            <Text style={[styles.statValue, { color: colors.success }]}>{publicRooms.length}</Text>
+          </View>
+          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>SAVED SOLO</Text>
+            <Text style={[styles.statValue, { color: colors.accent }]}>{localSaves.length}</Text>
+          </View>
+          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>TEAMS</Text>
+            <Text style={[styles.statValue, { color: colors.text }]}>{TEAMS.length}</Text>
+          </View>
+          <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.statLabel, { color: colors.textMuted }]}>HISTORY</Text>
+            <Text style={[styles.statValue, { color: colors.violet }]}>{cloudHistory.length}</Text>
+          </View>
+        </View>
+
         <View style={[styles.grid, isTablet && styles.gridTablet]}>
           {/* Create / Solo Card */}
           <View style={[styles.card, isTablet && styles.cardHalf, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -213,10 +233,10 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
                       },
                     ]}
                   >
-                    <Text style={[styles.modeName, { color: active ? '#FFF' : colors.text }]}>
+                    <Text style={[styles.modeName, { color: active ? colors.primaryText : colors.text }]}>
                       {m.shortName}
                     </Text>
-                    <Text style={[styles.modeBudget, { color: active ? '#E2E8F0' : colors.accent }]}>
+                    <Text style={[styles.modeBudget, { color: active ? colors.primaryText : colors.accent }]}>
                       ₹{m.budgetCr} Cr
                     </Text>
                   </TouchableOpacity>
@@ -474,6 +494,17 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
   scroll: { padding: 16, gap: 16, paddingBottom: 32 },
+  statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  statCard: {
+    flexGrow: 1,
+    flexBasis: '46%',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  statLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  statValue: { fontSize: 22, fontWeight: '800', marginTop: 4, fontVariant: ['tabular-nums'] },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

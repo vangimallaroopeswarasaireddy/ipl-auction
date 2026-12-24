@@ -60,7 +60,7 @@ export default function Footer20() {
   return (
     <motion.footer
       {...containerProps}
-      className="relative w-full bg-transparent text-gray-400 font-sans overflow-hidden flex flex-col justify-between border-t border-white/[0.06] mt-20 sm:mt-32 z-10"
+      className="relative w-full bg-white/70 dark:bg-[#080B14]/72 backdrop-blur-xl text-slate-600 dark:text-slate-400 font-sans overflow-hidden flex flex-col justify-between border-t border-slate-900/10 dark:border-white/10 shadow-[0_-12px_40px_rgba(15,23,42,0.08)] dark:shadow-[0_-12px_40px_rgba(0,0,0,0.45)] mt-20 sm:mt-32 z-10"
     >
       {/* Main content wrapper with dashed borders */}
       <div className="relative z-10 max-w-7xl w-full mx-auto px-6 md:px-12 lg:px-16 pt-16 md:pt-24 flex flex-col">

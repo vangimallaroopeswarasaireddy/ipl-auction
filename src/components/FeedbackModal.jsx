@@ -221,12 +221,12 @@ const FeedbackModal = () => {
                             onClick={() => setCategory(cat.id)}
                             className={`px-3 py-2 rounded-xl border text-left transition-all duration-200 cursor-pointer ${
                               category === cat.id
-                                ? 'border-white/30 bg-white/10 shadow-[0_0_12px_rgba(255,255,255,0.06)]'
-                                : 'border-white/5 hover:border-white/10 bg-white/[0.01]'
+                                ? 'border-sky-600 bg-sky-50 dark:border-[#00D4FF]/60 dark:bg-[#00D4FF]/12 shadow-[0_0_12px_rgba(0,212,255,0.12)]'
+                                : 'border-slate-200 dark:border-white/10 hover:border-slate-300 dark:hover:border-white/20 bg-white/60 dark:bg-white/[0.02]'
                             }`}
                           >
                             <span className={`text-[8px] font-black uppercase tracking-wider ${
-                              category === cat.id ? 'text-white' : 'text-gray-500'
+                              category === cat.id ? 'text-sky-700 dark:text-[#00D4FF]' : 'text-slate-600 dark:text-slate-400'
                             }`}>
                               {cat.label}
                             </span>
@@ -303,7 +303,7 @@ const FeedbackModal = () => {
                         value={feedbackText}
                         onChange={(e) => setFeedbackText(e.target.value)}
                         placeholder="Bugs, ideas, improvements..."
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-[10px] font-black uppercase tracking-widest placeholder:text-gray-400 placeholder:normal-case placeholder:tracking-normal focus:outline-none focus:border-white/30 transition-all resize-none"
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-xs font-medium normal-case tracking-normal placeholder:text-gray-400 focus:outline-none focus:border-sky-500 dark:focus:border-[#00D4FF]/60 transition-all resize-none"
                       />
                     </div>
 

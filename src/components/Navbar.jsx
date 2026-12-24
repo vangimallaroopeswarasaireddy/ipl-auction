@@ -25,7 +25,7 @@ const Navbar = () => {
         {/* Brand Wordmark */}
         <Link
           to="/"
-          className="flex items-center gap-2 sm:gap-2.5 font-pixel text-base sm:text-xl md:text-2xl tracking-tight text-white select-none group shrink-0"
+          className="flex items-center gap-2 sm:gap-2.5 font-display font-extrabold text-xl sm:text-2xl tracking-tight text-white select-none group shrink-0"
           aria-label="IPL Auction Home"
         >
           <img
@@ -33,9 +33,11 @@ const Navbar = () => {
             alt="IPL Auction Emblem"
             width="28"
             height="28"
-            className="w-6 h-6 sm:w-7 sm:h-7 object-contain drop-shadow-[0_2px_8px_rgba(212,175,55,0.45)] group-hover:rotate-12 transition-transform duration-300 shrink-0"
+            className="w-6 h-6 sm:w-7 sm:h-7 object-contain drop-shadow-[0_2px_10px_rgba(0,212,255,0.45)] group-hover:rotate-12 transition-transform duration-300 shrink-0"
           />
-          <span>IPL Auction</span>
+          <span>
+            IPL <span className="text-sky-600 dark:text-[#00D4FF]">Auction</span>
+          </span>
         </Link>
 
         {/* Primary Desktop Navigation (Glisse Liquid Glass Pill) */}
@@ -85,9 +87,9 @@ const Navbar = () => {
             title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             icon={
               isDark ? (
-                <Sun size={15} className="text-amber-300" />
+                <Sun size={15} className="text-[#00D4FF]" />
               ) : (
-                <Moon size={15} className="text-slate-700" />
+                <Moon size={15} className="text-sky-700" />
               )
             }
             size="md"

@@ -1,67 +1,65 @@
 /* Global Liquid Glass (Glisse) layer for the IPL Auction web frontend */
 :root,
 html[data-theme="dark"] {
-  --lg-fill: #b45309;
-  --lg-on: #10b981;
+  --lg-fill: #00d4ff;
+  --lg-on: #22c55e;
   --lg-corner-shape: round;
   --lg-foreground: #f8fafc;
 }
 
 html[data-theme="light"] {
-  --lg-fill: #b45309;
-  --lg-on: #059669;
+  --lg-fill: #0284c7;
+  --lg-on: #16a34a;
   --lg-corner-shape: round;
   --lg-foreground: #0f172a;
 }
 
-/* Atmospheric stadium aurora backdrop marked with data-glisse-backdrop so
-   Glisse Liquid Glass refracts real color and light across every browser. */
+/* Atmospheric cricket stadium backdrop marked with data-glisse-backdrop so
+   Glisse Liquid Glass refracts real floodlights, color, and depth across every browser. */
 .glisse-web-backdrop {
   position: fixed;
   inset: 0;
   z-index: -19;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 64% 52% at 14% 12%, rgba(245, 158, 11, 0.16), transparent 62%),
-    radial-gradient(ellipse 58% 54% at 86% 18%, rgba(37, 99, 235, 0.22), transparent 62%),
-    radial-gradient(ellipse 54% 48% at 72% 82%, rgba(16, 185, 129, 0.14), transparent 62%),
-    radial-gradient(ellipse 52% 46% at 20% 80%, rgba(139, 92, 246, 0.16), transparent 64%),
-    linear-gradient(180deg, #07090f 0%, #0b101b 48%, #070a12 100%);
+    radial-gradient(ellipse 64% 52% at 14% 12%, rgba(0, 212, 255, 0.14), transparent 62%),
+    radial-gradient(ellipse 58% 54% at 86% 18%, rgba(139, 92, 246, 0.16), transparent 62%),
+    linear-gradient(180deg, rgba(8, 11, 20, 0.62) 0%, rgba(8, 11, 20, 0.72) 52%, rgba(8, 11, 20, 0.92) 100%),
+    url('/images/cricket-stadium-bg.jpg') center / cover no-repeat fixed;
 }
 
 html[data-theme="light"] .glisse-web-backdrop {
   background:
-    radial-gradient(ellipse 66% 54% at 14% 12%, rgba(245, 158, 11, 0.24), transparent 62%),
-    radial-gradient(ellipse 60% 56% at 86% 18%, rgba(59, 130, 246, 0.22), transparent 62%),
-    radial-gradient(ellipse 56% 50% at 72% 84%, rgba(16, 185, 129, 0.18), transparent 62%),
-    radial-gradient(ellipse 52% 46% at 22% 80%, rgba(167, 139, 250, 0.18), transparent 64%),
-    linear-gradient(180deg, #eef2ff 0%, #f8fafc 48%, #eef6ff 100%);
+    radial-gradient(ellipse 68% 48% at 50% 24%, rgba(255, 255, 255, 0.48), transparent 68%),
+    linear-gradient(180deg, rgba(244, 246, 251, 0.34) 0%, rgba(233, 238, 247, 0.42) 52%, rgba(244, 246, 251, 0.68) 100%),
+    url('/images/cricket-stadium-bg.jpg') center / cover no-repeat fixed;
+  filter: contrast(1.06) saturate(1.12);
 }
 
 /* Header subtle frost */
 .glisse-header {
-  background: rgba(8, 12, 20, 0.36);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(8, 11, 20, 0.72);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
 }
 
 html[data-theme="light"] .glisse-header {
-  background: rgba(255, 255, 255, 0.48);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.62);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.10);
 }
 
 /* Navbar active/inactive pills inside Glisse <Glass> */
 .glisse-nav-active {
-  background: #ffffff;
-  color: #0b0d12;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  background: rgba(0, 212, 255, 0.16);
+  color: #00d4ff;
+  box-shadow: 0 2px 12px rgba(0, 212, 255, 0.18), inset 0 0 0 1px rgba(0, 212, 255, 0.28);
 }
 
 html[data-theme="light"] .glisse-nav-active {
-  background: #0f172a;
-  color: #ffffff !important;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.2);
+  background: rgba(2, 132, 199, 0.12);
+  color: #0284c7 !important;
+  box-shadow: 0 2px 10px rgba(2, 132, 199, 0.14), inset 0 0 0 1px rgba(2, 132, 199, 0.24);
 }
 
 .glisse-nav-link {
@@ -84,8 +82,9 @@ html[data-theme="light"] .glisse-nav-link:hover {
 
 /* Subtle chips and signing cards layered cleanly atop Liquid Glass sheets */
 .glisse-step-chip {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(16, 24, 39, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
   backdrop-filter: blur(12px) saturate(140%);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
 }
@@ -126,21 +125,21 @@ html[data-theme="light"] .glisse-feed-row:hover {
 html[data-theme="dark"] .app-shell-theme .bg-\[\#0c0d10\]:not(.admin-glisse-root .bg-\[\#0c0d10\]),
 html[data-theme="dark"] .app-shell-theme .bg-\[\#0c0d10\]\/90:not(.admin-glisse-root *),
 html[data-theme="dark"] .app-shell-theme .bg-\[\#0c0d10\]\/95:not(.admin-glisse-root *) {
-  background-color: rgba(14, 19, 30, 0.56);
+  background-color: rgba(16, 24, 39, 0.72);
   backdrop-filter: blur(22px) saturate(145%);
   -webkit-backdrop-filter: blur(22px) saturate(145%);
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 20px 48px -22px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 20px 48px -22px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 html[data-theme="light"] .app-shell-theme .bg-\[\#0c0d10\]:not(.admin-glisse-root .bg-\[\#0c0d10\]),
 html[data-theme="light"] .app-shell-theme .bg-\[\#0c0d10\]\/90:not(.admin-glisse-root *),
 html[data-theme="light"] .app-shell-theme .bg-\[\#0c0d10\]\/95:not(.admin-glisse-root *) {
-  background-color: rgba(255, 255, 255, 0.64) !important;
+  background-color: rgba(255, 255, 255, 0.86) !important;
   backdrop-filter: blur(22px) saturate(150%);
   -webkit-backdrop-filter: blur(22px) saturate(150%);
-  border-color: rgba(15, 23, 42, 0.10) !important;
-  box-shadow: 0 18px 42px -20px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  border-color: rgba(15, 23, 42, 0.09) !important;
+  box-shadow: 0 18px 42px -20px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 /* Enhance existing .glass and .glass-premium utility cards with Liquid Glass specular edge */
@@ -173,6 +172,13 @@ html[data-theme="light"] .lg-button[data-destructive],
 html[data-theme="light"] .lg-button[data-destructive] span,
 html[data-theme="light"] .lg-button[data-destructive] svg {
   color: #ffffff !important;
+}
+
+/* Keep dark-mode filled Glisse buttons high-contrast against electric cyan (#00D4FF) */
+html[data-theme="dark"] .lg-button[data-variant="filled"],
+html[data-theme="dark"] .lg-button[data-variant="filled"] span,
+html[data-theme="dark"] .lg-button[data-variant="filled"] svg {
+  color: #080b14 !important;
 }
 
 /* Ensure Glisse glass controls respect full width when requested */

@@ -72,16 +72,16 @@ export function AppUpdateBanner() {
         },
       ]}
     >
-      <Ionicons name="cloud-download-outline" size={18} color="#FFF" />
-      <Text style={styles.text} numberOfLines={2}>
+      <Ionicons name="cloud-download-outline" size={18} color={colors.primaryText} />
+      <Text style={[styles.text, { color: colors.primaryText }]} numberOfLines={2}>
         {readyMessage}
       </Text>
       <TouchableOpacity
         disabled={reloading}
         onPress={handleRestart}
-        style={[styles.btn, { backgroundColor: colors.accent, opacity: reloading ? 0.65 : 1 }]}
+        style={[styles.btn, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, opacity: reloading ? 0.65 : 1 }]}
       >
-        <Text style={[styles.btnText, { color: colors.accentText }]}>
+        <Text style={[styles.btnText, { color: colors.text }]}>
           {reloading ? 'Updating...' : 'Restart'}
         </Text>
       </TouchableOpacity>

@@ -35,7 +35,7 @@ export function ThemeProvider({ children }) {
 
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     if (themeColorMeta) {
-      themeColorMeta.setAttribute('content', theme === 'light' ? '#f4f7fb' : '#0a0e1a');
+      themeColorMeta.setAttribute('content', theme === 'light' ? '#f4f6fb' : '#080b14');
     }
 
     try {
