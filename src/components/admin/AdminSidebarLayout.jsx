@@ -102,11 +102,11 @@ export default function AdminSidebarLayout({
               <div className="flex items-center gap-2.5 min-w-0">
                 <img src="/favicon.svg" alt="IPL Auction Logo" className="w-7 h-7 object-contain shrink-0" />
                 <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-                  <div className="font-pixel text-xs uppercase tracking-tight admin-glisse-heading truncate">
-                    IPL Auction
+                  <div className="font-display font-extrabold text-base leading-tight tracking-tight admin-glisse-heading truncate">
+                    IPL <span className="text-sky-600 dark:text-[#00D4FF]">Auction</span>
                   </div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-amber-400 truncate">
-                    Liquid Glass Admin
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-sky-600 dark:text-[#00D4FF] truncate">
+                    Admin Console
                   </div>
                 </div>
               </div>
