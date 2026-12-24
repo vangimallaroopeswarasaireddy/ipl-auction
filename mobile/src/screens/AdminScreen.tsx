@@ -136,7 +136,10 @@ export function AdminScreen({ navigation }: any) {
         >
           <Ionicons name="arrow-back" size={22} color={colors.text} />
         </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Admin Console</Text>
+        <View style={{ alignItems: 'center' }}>
+          <Text style={[styles.kicker, { color: colors.accent }]}>IPL AUCTION</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Admin Console</Text>
+        </View>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Refresh admin data"
@@ -171,8 +174,12 @@ export function AdminScreen({ navigation }: any) {
 
       <ScrollView contentContainerStyle={styles.content}>
         {error && (
-          <View style={[styles.card, { borderColor: colors.danger, backgroundColor: colors.card }]}>
-            <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 13 }}>{error}</Text>
+          <View style={[styles.card, { borderColor: colors.warning, backgroundColor: colors.card, gap: 6 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="shield-outline" size={18} color={colors.warning} />
+              <Text style={{ color: colors.warning, fontWeight: '800', fontSize: 15 }}>Restricted Access</Text>
+            </View>
+            <Text style={{ color: colors.textMuted, fontWeight: '600', fontSize: 13, lineHeight: 19 }}>{error}</Text>
           </View>
         )}
 
@@ -203,19 +210,19 @@ export function AdminScreen({ navigation }: any) {
           <>
             {tab === 'overview' && kpis && (
               <View style={styles.grid}>
-                {[
-                  ['Users', kpis.totalRegisteredUsers],
-                  ['Active (24h)', kpis.activeUsers24h],
-                  ['Players', kpis.totalPlayers],
-                  ['Teams', kpis.totalTeams],
-                  ['Live Rooms', kpis.liveAuctionRooms],
-                  ['Completed', kpis.completedAuctions],
-                  ['Sold Events', kpis.soldPlayers],
-                  ['WS Clients', kpis.connectedWsClients],
-                ].map(([label, val]) => (
+                {([
+                  ['Users', kpis.totalRegisteredUsers, colors.text],
+                  ['Active (24h)', kpis.activeUsers24h, colors.success],
+                  ['Players', kpis.totalPlayers, colors.accent],
+                  ['Teams', kpis.totalTeams, colors.violet],
+                  ['Live Rooms', kpis.liveAuctionRooms, colors.success],
+                  ['Completed', kpis.completedAuctions, colors.violet],
+                  ['Sold Events', kpis.soldPlayers, colors.warning],
+                  ['WS Clients', kpis.connectedWsClients, colors.accent],
+                ] as const).map(([label, val, valColor]) => (
                   <View key={String(label)} style={[styles.kpiCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Text style={[styles.kpiVal, { color: colors.text }]}>{String(val ?? 0)}</Text>
-                    <Text style={[styles.kpiLbl, { color: colors.textMuted }]}>{label}</Text>
+                    <Text style={[styles.kpiLbl, { color: colors.textMuted }]}>{String(label).toUpperCase()}</Text>
+                    <Text style={[styles.kpiVal, { color: valColor }]}>{String(val ?? 0)}</Text>
                   </View>
                 ))}
               </View>
@@ -349,14 +356,15 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   backBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  kicker: { fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
   title: { fontSize: 17, fontWeight: '900', letterSpacing: 0.4 },
   tabRow: { paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
   tabChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, minHeight: 36, justifyContent: 'center' },
   content: { padding: 14, gap: 10, paddingBottom: 32 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpiCard: { width: '48%', padding: 14, borderRadius: 14, borderWidth: 1 },
-  kpiVal: { fontSize: 22, fontWeight: '900' },
-  kpiLbl: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+  kpiCard: { flexGrow: 1, flexBasis: '46%', padding: 14, borderRadius: 14, borderWidth: 1 },
+  kpiVal: { fontSize: 24, fontWeight: '900', marginTop: 4, fontVariant: ['tabular-nums'] },
+  kpiLbl: { fontSize: 10, fontWeight: '700', letterSpacing: 1 },
   card: { padding: 14, borderRadius: 14, borderWidth: 1, gap: 4 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   itemTitle: { fontSize: 14, fontWeight: '800' },
