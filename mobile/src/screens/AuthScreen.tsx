@@ -20,6 +20,7 @@ import { APP_NAME, DEVELOPER } from '../../../shared/index.js';
 import { MOBILE_CONFIG } from '../config/env';
 import { formatMobileAuthError, useAuth } from '../contexts/AuthContext';
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
+import { StadiumBackdrop3D } from '../components/StadiumBackdrop3D';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -152,7 +153,9 @@ export function AuthScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
+    <View style={[styles.flex, { backgroundColor: colors.bg }]}>
+      <StadiumBackdrop3D intensity="hero" />
+      <SafeAreaView style={[styles.safe, { backgroundColor: 'transparent' }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}
@@ -188,8 +191,8 @@ export function AuthScreen() {
             style={[
               styles.card,
               {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
+                backgroundColor: isDark ? 'rgba(16, 24, 39, 0.80)' : 'rgba(255, 255, 255, 0.86)',
+                borderColor: isDark ? 'rgba(0, 212, 255, 0.22)' : 'rgba(15, 23, 42, 0.12)',
                 maxWidth: isTablet ? 460 : undefined,
               },
             ]}
@@ -319,7 +322,8 @@ export function AuthScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
 
