@@ -47,6 +47,7 @@ export function TeamsScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
+        <Text style={[styles.kicker, { color: colors.accent }]}>IPL FRANCHISES</Text>
         <Text style={[styles.title, { color: colors.text }]}>Franchises &amp; 2027 Retentions</Text>
         <Text style={[styles.subtitle, { color: colors.textMuted }]}>
           Explore all 10 IPL franchises, bot coaches, slogans, and retained core salary caps (₹{TOTAL_SALARY_CAP_CR} Cr total cap).
@@ -206,6 +207,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
   scroll: { padding: 16, gap: 12, paddingBottom: 30 },
+  kicker: { fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
   title: { fontSize: 24, fontWeight: '900' },
   subtitle: { fontSize: 12, lineHeight: 18, marginBottom: 4 },
   grid: { gap: 12 },

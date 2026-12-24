@@ -108,6 +108,7 @@ export function PlayersScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
+        <Text style={[styles.kicker, { color: colors.accent }]}>SHARED CATALOG</Text>
         <Text style={[styles.title, { color: colors.text }]}>Players Pool</Text>
         <Text style={[styles.subtitle, { color: colors.textMuted }]}>
           {filtered.length} players • Synchronized catalog across Web, Android &amp; iOS
@@ -380,6 +381,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   flex: { flex: 1 },
   header: { padding: 16, paddingBottom: 8, gap: 10 },
+  kicker: { fontSize: 10, fontWeight: '800', letterSpacing: 1.4 },
   title: { fontSize: 24, fontWeight: '900' },
   subtitle: { fontSize: 12 },
   searchBox: {

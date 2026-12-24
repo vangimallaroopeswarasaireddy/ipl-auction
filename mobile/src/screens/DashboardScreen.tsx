@@ -401,7 +401,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
                 onPress={() => handleJoinCode()}
                 style={[styles.joinBtn, { backgroundColor: colors.primary }]}
               >
-                <Text style={styles.joinBtnText}>Join</Text>
+                <Text style={[styles.joinBtnText, { color: colors.primaryText }]}>Join</Text>
               </TouchableOpacity>
             </View>
 

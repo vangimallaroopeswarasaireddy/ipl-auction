@@ -376,7 +376,7 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
           onPress={() => navigation.goBack()}
           style={[styles.bidPrimaryBtn, { backgroundColor: colors.primary, paddingHorizontal: 24 }]}
         >
-          <Text style={[styles.bidPrimaryText, { color: '#FFF' }]}>Back to Dashboard</Text>
+          <Text style={[styles.bidPrimaryText, { color: colors.primaryText }]}>Back to Dashboard</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -482,7 +482,7 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
               onPress={() => togglePause().catch(() => {})}
               style={{ backgroundColor: colors.primary, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
             >
-              <Text style={{ fontSize: 11, fontWeight: '800', color: '#FFFFFF' }}>Resume</Text>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primaryText }}>Resume</Text>
             </TouchableOpacity>
           )}
           {!isHost && room?.hostExpiresAt && Date.now() >= new Date(room.hostExpiresAt).getTime() && (
@@ -982,7 +982,7 @@ export function AuctionArenaScreen({ route, navigation }: { route: any; navigati
                         onPress={handleSendChat}
                         style={[styles.sendBtn, { backgroundColor: colors.primary }]}
                       >
-                        <Ionicons name="send" size={15} color="#FFF" />
+                        <Ionicons name="send" size={15} color={colors.primaryText} />
                       </TouchableOpacity>
                     </View>
                   )}
