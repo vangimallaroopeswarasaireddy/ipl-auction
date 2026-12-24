@@ -63,6 +63,9 @@ const AuthContext = createContext<AuthContextValue>({
 
 export function formatMobileAuthError(err: any): string {
   const code = err?.code || '';
+  if (code === 'REQUEST_TIMEOUT' || err?.isTimeout) {
+    return 'Server is waking up. Please wait a few seconds and tap again.';
+  }
   if (code === 'NETWORK_ERROR' || err?.status === 0) {
     return 'Cannot reach the IPL Auction backend server. Check your internet connection.';
   }
@@ -171,7 +174,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           credential: cleanToken,
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
         }),
-      }
+      },
+      { timeoutMs: 45_000 }
     );
     const saved = await saveAuthSession({
       accessToken: res.accessToken,
@@ -211,7 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           platform: Platform.OS === 'ios' ? 'ios' : 'android',
         }),
       },
-      { timeoutMs: 20_000 }
+      { timeoutMs: 45_000 }
     );
     const saved = await saveAuthSession({
       accessToken: res.accessToken,

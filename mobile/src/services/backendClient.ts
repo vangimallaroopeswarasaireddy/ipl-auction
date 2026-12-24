@@ -224,7 +224,7 @@ async function fetchWithTimeout(url: string, fetchOptions: RequestInit = {}, tim
     });
   } catch (err: any) {
     if (timedOut || err?.name === 'AbortError') {
-      const timeoutErr: any = new Error('Bid request timed out.');
+      const timeoutErr: any = new Error('Request timed out. The server may be waking up — please try again.');
       timeoutErr.status = 408;
       timeoutErr.code = 'REQUEST_TIMEOUT';
       timeoutErr.isTimeout = true;
