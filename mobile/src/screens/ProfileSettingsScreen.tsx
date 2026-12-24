@@ -384,7 +384,7 @@ export function ProfileSettingsScreen({ navigation }: any) {
               onPress={handleSendSupport}
               style={[styles.secondaryBtn, { backgroundColor: colors.primary }]}
             >
-              <Text style={styles.saveText}>Send Feedback</Text>
+              <Text style={[styles.saveText, { color: colors.primaryText }]}>Send Feedback</Text>
             </TouchableOpacity>
           </View>
 
