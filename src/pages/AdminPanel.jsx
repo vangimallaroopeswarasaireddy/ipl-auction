@@ -68,7 +68,7 @@ export default function AdminPanel() {
   const navigate = useNavigate();
   const { tab: routeTab } = useParams();
   const { user, loginWithEmail, logout } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
+  const { isDark } = useTheme();
 
   const adminEmailEnv = import.meta.env.VITE_ADMIN_EMAIL;
   const isAdmin = useMemo(() => hasAdminPanelAccess(user, adminEmailEnv), [user, adminEmailEnv]);
@@ -220,13 +220,6 @@ export default function AdminPanel() {
     return (
       <div className="admin-glisse-root min-h-screen flex items-center justify-center p-4" data-theme={isDark ? 'dark' : 'light'}>
         <div className="admin-glisse-backdrop" data-glisse-backdrop="" aria-hidden="true" />
-        <div className="fixed top-4 right-4 z-20">
-          <Button
-            icon={isDark ? <Sun stroke="currentColor" /> : <Moon stroke="currentColor" />}
-            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            onClick={toggleTheme}
-          />
-        </div>
         <Glass
           variant="regular"
           style={{ borderRadius: 28, padding: 32, width: '100%', maxWidth: 430, position: 'relative', zIndex: 10 }}

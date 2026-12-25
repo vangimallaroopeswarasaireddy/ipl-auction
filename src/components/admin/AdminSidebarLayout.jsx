@@ -16,8 +16,6 @@ import {
   KeyRound,
   Settings,
   MessageSquare,
-  Sun,
-  Moon,
   LogOut,
   Home,
   RefreshCw,
@@ -74,7 +72,7 @@ export default function AdminSidebarLayout({
   pageTitle,
   children,
 }) {
-  const { isDark, toggleTheme } = useTheme();
+  const { isDark } = useTheme();
   const visibleItems = ADMIN_NAV_ITEMS.filter(
     (item) => !item.perm || hasPermission(user, item.perm)
   );
@@ -178,13 +176,6 @@ export default function AdminSidebarLayout({
                   subtitle={`${accountLabel} • ${roleBadge.replace('_', ' ').toUpperCase()}`}
                 />,
                 'spacer',
-                [
-                  {
-                    label: isDark ? 'Switch to light theme' : 'Switch to dark theme',
-                    icon: isDark ? <Sun stroke="currentColor" /> : <Moon stroke="currentColor" />,
-                    onSelect: () => toggleTheme(),
-                  },
-                ],
                 <Button
                   key="logout"
                   destructive

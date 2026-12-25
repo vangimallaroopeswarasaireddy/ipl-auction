@@ -98,38 +98,15 @@ const ThemeContext = createContext<ThemeContextValue>({
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>(systemScheme === 'light' ? 'light' : 'dark');
-
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((saved) => {
-        if (saved === 'light' || saved === 'dark') {
-          setModeState(saved);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  const setMode = async (next: ThemeMode) => {
-    setModeState(next);
-    try {
-      await AsyncStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Ignore storage write errors
-    }
-  };
-
-  const toggleTheme = async () => {
-    await setMode(mode === 'dark' ? 'light' : 'dark');
-  };
+  const setMode = async () => {};
+  const toggleTheme = async () => {};
 
   return (
     <ThemeContext.Provider
       value={{
-        mode,
-        isDark: mode === 'dark',
-        colors: mode === 'dark' ? DARK_PALETTE : LIGHT_PALETTE,
+        mode: 'dark',
+        isDark: true,
+        colors: DARK_PALETTE,
         setMode,
         toggleTheme,
       }}

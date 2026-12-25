@@ -1,9 +1,8 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sun, Moon, LogOut, Users, BookOpen, Info, Home, LifeBuoy, Download } from 'lucide-react';
+import { LogOut, Users, BookOpen, Info, Home, LifeBuoy, Download } from 'lucide-react';
 import { Glass, Button } from 'glisse';
 import GithubStarButton from './GithubStarButton';
-import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 
 const NAV_ITEMS = [
@@ -15,7 +14,6 @@ const NAV_ITEMS = [
 ];
 
 const Navbar = () => {
-  const { isDark, toggleTheme } = useTheme();
   const { user, logout } = useAuth();
   const location = useLocation();
 
@@ -79,22 +77,6 @@ const Navbar = () => {
             <Users size={13} />
             <span>Players</span>
           </Link>
-
-          {/* Dark / Light Theme Toggle (Glisse circular icon button) */}
-          <Button
-            onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            icon={
-              isDark ? (
-                <Sun size={15} className="text-[#00D4FF]" />
-              ) : (
-                <Moon size={15} className="text-sky-700" />
-              )
-            }
-            size="md"
-            style={{ width: 36, height: 36 }}
-          />
 
           {user && (
             <Button

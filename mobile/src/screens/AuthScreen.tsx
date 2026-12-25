@@ -113,7 +113,7 @@ function GoogleConfiguredButton({
  * Streamlined Sign-In screen: Google & Guest Access only (no email/password registration).
  */
 export function AuthScreen() {
-  const { colors, isDark, toggleTheme } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const { isTablet } = useResponsive();
   const { loginWithGoogleIdToken, loginAsGuest } = useAuth();
 
@@ -171,13 +171,6 @@ export function AuthScreen() {
                 MULTI-PLATFORM EDITION
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={toggleTheme}
-              style={[styles.themeBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              accessibilityLabel="Toggle theme"
-            >
-              <Ionicons name={isDark ? 'sunny' : 'moon'} size={18} color={colors.accent} />
-            </TouchableOpacity>
           </View>
 
           <View style={styles.hero}>

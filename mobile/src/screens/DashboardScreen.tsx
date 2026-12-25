@@ -37,7 +37,7 @@ import { TeamCrestBadge } from '../components/TeamCrestBadge';
 import { OnboardingQuickGuide } from '../components/OnboardingQuickGuide';
 
 export function DashboardScreen({ navigation }: { navigation: any }) {
-  const { colors, isDark, toggleTheme } = useAppTheme();
+  const { colors } = useAppTheme();
   const { isTablet } = useResponsive();
   const { user, favoriteTeam, ensureCloudSession } = useAuth();
   const { isConnected } = useNetwork();
@@ -177,13 +177,6 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
                 <Text style={styles.offlineText}>Offline</Text>
               </View>
             )}
-            <TouchableOpacity
-              onPress={toggleTheme}
-              accessibilityLabel="Toggle dark or light theme"
-              style={[styles.iconBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            >
-              <Ionicons name={isDark ? 'sunny' : 'moon'} size={18} color={colors.accent} />
-            </TouchableOpacity>
           </View>
         </View>
 

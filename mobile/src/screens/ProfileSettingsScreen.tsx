@@ -33,7 +33,7 @@ import {
 import { useAppTheme, useResponsive } from '../theme/ThemeProvider';
 
 export function ProfileSettingsScreen({ navigation }: any) {
-  const { colors, isDark, toggleTheme } = useAppTheme();
+  const { colors } = useAppTheme();
   const { isTablet } = useResponsive();
   const {
     user,
@@ -236,22 +236,6 @@ export function ProfileSettingsScreen({ navigation }: any) {
           {/* Preferences Card */}
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.switchRow}>
-              <View style={styles.flex}>
-                <Text style={[styles.switchTitle, { color: colors.text }]}>
-                  Dark Stadium Theme
-                </Text>
-                <Text style={[styles.switchSub, { color: colors.textMuted }]}>
-                  {isDark ? 'Midnight Dark active' : 'Daylight Light active'}
-                </Text>
-              </View>
-              <Switch
-                value={isDark}
-                onValueChange={toggleTheme}
-                trackColor={{ true: colors.accent, false: colors.surfaceAlt }}
-              />
-            </View>
-
-            <View style={[styles.switchRow, styles.dividerTop, { borderColor: colors.border }]}>
               <View style={styles.flex}>
                 <Text style={[styles.switchTitle, { color: colors.text }]}>
                   Live Push Notifications
