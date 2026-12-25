@@ -48,6 +48,7 @@ import {
   Plus,
   Cloud,
   Shield,
+  Download,
 } from "lucide-react";
 import { Button, Input, Switch } from "glisse";
 import Navbar from "../components/Navbar";
@@ -809,6 +810,18 @@ const LandingPage = () => {
               ③ Start Bidding
             </span>
           </div>
+
+          <div className="mt-3 flex items-center justify-center">
+            <a
+              href="https://expo.dev/artifacts/eas/9v27NXTuHws3xbu9h7_wTHBV90YAR7AvZg7cqqGu_9Q.apk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white dark:bg-[#00D4FF] dark:hover:bg-cyan-300 dark:text-[#080B14] transition-all shadow-[0_4px_20px_rgba(0,212,255,0.25)] active:scale-[0.98]"
+            >
+              <Download size={14} />
+              <span>Download Android APK</span>
+            </a>
+          </div>
         </div>
 
         <PanelSurface className="mt-2 sm:mt-3">
@@ -987,6 +1000,18 @@ const LandingPage = () => {
           <span className="hover:text-slate-200 transition-colors">
             ③ Start Bidding
           </span>
+        </div>
+
+        <div className="mt-3 flex items-center justify-center">
+          <a
+            href="https://expo.dev/artifacts/eas/9v27NXTuHws3xbu9h7_wTHBV90YAR7AvZg7cqqGu_9Q.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white dark:bg-[#00D4FF] dark:hover:bg-cyan-300 dark:text-[#080B14] transition-all shadow-[0_4px_20px_rgba(0,212,255,0.25)] active:scale-[0.98]"
+          >
+            <Download size={14} />
+            <span>Download Android APK</span>
+          </a>
         </div>
       </div>
 

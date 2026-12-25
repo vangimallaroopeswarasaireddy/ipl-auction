@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Globe } from 'lucide-react';
+import { ArrowUpRight, Download, Globe } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { isUserAdmin } from '../../lib/adminAuth';
 import { openCookiePreferences } from '../../lib/cookieConsent';
@@ -262,6 +262,21 @@ export default function Footer20() {
                       className="group-hover/dev:translate-x-0.5 group-hover/dev:-translate-y-0.5 transition-transform"
                     />
                   </Link>
+                </li>
+                <li>
+                  <a
+                    href="https://expo.dev/artifacts/eas/9v27NXTuHws3xbu9h7_wTHBV90YAR7AvZg7cqqGu_9Q.apk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[14px] text-sky-600 dark:text-[#00D4FF] hover:underline font-medium transition-colors group/apk"
+                  >
+                    <Download size={15} className="shrink-0" />
+                    <span>Download Android APK</span>
+                    <ArrowUpRight
+                      size={12}
+                      className="group-hover/apk:translate-x-0.5 group-hover/apk:-translate-y-0.5 transition-transform"
+                    />
+                  </a>
                 </li>
               </ul>
             </motion.div>

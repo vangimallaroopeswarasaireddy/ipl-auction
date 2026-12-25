@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Sun, Moon, LogOut, Users, BookOpen, Info, Home, LifeBuoy } from 'lucide-react';
+import { Sun, Moon, LogOut, Users, BookOpen, Info, Home, LifeBuoy, Download } from 'lucide-react';
 import { Glass, Button } from 'glisse';
 import GithubStarButton from './GithubStarButton';
 import { useTheme } from '../contexts/ThemeContext';
@@ -110,6 +110,18 @@ const Navbar = () => {
               <LogOut size={12} style={{ marginLeft: 4 }} />
             </Button>
           )}
+
+          {/* Download Android APK */}
+          <a
+            href="https://expo.dev/artifacts/eas/9v27NXTuHws3xbu9h7_wTHBV90YAR7AvZg7cqqGu_9Q.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white dark:bg-[#00D4FF] dark:hover:bg-cyan-300 dark:text-[#080B14] transition-colors shadow-[0_2px_12px_rgba(0,212,255,0.22)] shrink-0"
+            title="Download Android APK"
+          >
+            <Download size={13} />
+            <span>APK</span>
+          </a>
 
           <GithubStarButton />
         </div>
